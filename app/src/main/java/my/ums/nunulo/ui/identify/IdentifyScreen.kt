@@ -1,0 +1,234 @@
+package my.ums.nunulo.ui.identify
+
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import my.ums.nunulo.ui.components.Callout
+import my.ums.nunulo.ui.components.IconCircle
+import my.ums.nunulo.ui.components.Pill
+import my.ums.nunulo.ui.components.PrimaryButton
+import my.ums.nunulo.ui.components.ScreenHeader
+import my.ums.nunulo.ui.components.SecondaryButton
+import my.ums.nunulo.ui.components.SectionCard
+import my.ums.nunulo.ui.theme.NunuColors
+import java.io.File
+import kotlin.math.roundToInt
+
+@Composable
+fun IdentifyScreen(
+    vm: IdentifyViewModel,
+    onBack: () -> Unit,
+    onOpenPlant: (Long) -> Unit,
+    onSearchLibrary: () -> Unit,
+) {
+    val context = LocalContext.current
+    val state by vm.state.collectAsStateWithLifecycle()
+    var pendingPhoto by remember { mutableStateOf<File?>(null) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
+
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val file = pendingPhoto
+        if (saved && file != null) vm.onPhotoReady(file)
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) copyToCache(context, uri)?.let(vm::onPhotoReady)
+    }
+    // Location is optional: whatever the user answers, we continue to the camera.
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val file = newPhotoFile(context)
+        pendingPhoto = file
+        try {
+            takePicture.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
+        } catch (_: ActivityNotFoundException) {
+            cameraError = "No camera app found. Choose a photo from the gallery instead."
+        }
+    }
+    fun startCamera() {
+        cameraError = null
+        askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+    fun startGallery() {
+        cameraError = null
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    ) {
+        ScreenHeader("Identify plant", onBack = {
+            if (state is IdentifyState.Idle) onBack() else vm.reset()
+        })
+        if (vm.isDemoMode) {
+            Callout(
+                Icons.Filled.Info, "Demo mode",
+                "No Plant.id API key is set, so results are a fixed example. Add your key in local.properties.",
+                NunuColors.InfoSoft, NunuColors.Info,
+            )
+        }
+
+        when (val s = state) {
+            IdentifyState.Idle -> IdleContent(::startCamera, ::startGallery, cameraError)
+            is IdentifyState.Working -> Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 60.dp),
+            ) {
+                CircularProgressIndicator()
+                Text(s.message, color = NunuColors.TextSecondary)
+            }
+            is IdentifyState.Failed -> {
+                Callout(Icons.Filled.Warning, "Could not identify", s.message, NunuColors.WarningSoft, NunuColors.Warning)
+                PrimaryButton("Try again", onClick = vm::reset)
+                SecondaryButton("Search the library", onClick = onSearchLibrary)
+            }
+            is IdentifyState.Result -> ResultContent(s.ui, vm, onOpenPlant, onSearchLibrary)
+        }
+    }
+}
+
+@Composable
+private fun IdleContent(onCamera: () -> Unit, onGallery: () -> Unit, error: String?) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(280.dp)
+            .background(NunuColors.PrimarySoft, RoundedCornerShape(24.dp))
+            .clickable(onClick = onCamera)
+            .padding(24.dp),
+    ) {
+        Spacer(Modifier.weight(1f))
+        IconCircle(Icons.Filled.PhotoCamera, NunuColors.Primary, NunuColors.Surface, size = 72)
+        Text("Fill the frame with leaves or flowers", textAlign = TextAlign.Center, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.weight(1f))
+    }
+    error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
+    PrimaryButton("Take a photo", onClick = onCamera)
+    SecondaryButton("Choose from gallery", onClick = onGallery)
+    Text(
+        "Identification needs internet. The library itself works offline.",
+        color = NunuColors.TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ResultContent(
+    ui: IdentifyResultUi,
+    vm: IdentifyViewModel,
+    onOpenPlant: (Long) -> Unit,
+    onSearchLibrary: () -> Unit,
+) {
+    AsyncImage(
+        model = ui.photo,
+        contentDescription = "Your photo",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Icons.Filled.LocationOn, null, tint = NunuColors.TextSecondary, modifier = Modifier.size(16.dp))
+        Text(
+            ui.location?.let { "%.4f°, %.4f°".format(it.latitude, it.longitude) } ?: "No GPS location",
+            color = NunuColors.TextSecondary, fontSize = 13.sp,
+        )
+    }
+
+    val top = ui.outcome.candidates.first()
+    if (top.probability < LOW_CONFIDENCE) {
+        Callout(
+            Icons.Filled.Warning, "Low confidence",
+            "Plant.id is not sure. Pick the candidate that looks right, or search the library by name.",
+            NunuColors.WarningSoft, NunuColors.Warning,
+        )
+    }
+
+    SectionCard {
+        Text("PLANT.ID SUGGESTIONS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary)
+        ui.outcome.candidates.forEach { c ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable { vm.selectCandidate(c) },
+            ) {
+                RadioButton(selected = c == ui.selected, onClick = { vm.selectCandidate(c) })
+                Text(c.scientificName, fontStyle = FontStyle.Italic, modifier = Modifier.weight(1f))
+                Pill("${(c.probability * 100).roundToInt()}%", NunuColors.Page, NunuColors.Text)
+            }
+        }
+    }
+
+    val match = ui.match
+    if (match != null) {
+        Callout(
+            Icons.Filled.CheckCircle, "Found in the Sabah library",
+            "${match.localName} · ${match.scientificName}" + if (match.isSample) " (sample entry)" else "",
+            NunuColors.SuccessSoft, NunuColors.Success,
+        )
+        PrimaryButton("View plant profile", onClick = { onOpenPlant(match.id) })
+    } else {
+        Callout(
+            Icons.Filled.Warning, "Not a documented medicinal plant",
+            "${ui.selected.scientificName} is not in NunuLo's Sabah library, so no traditional use is shown. Do not eat or use this plant.",
+            NunuColors.DangerSoft, NunuColors.Danger,
+        )
+        PrimaryButton("Search the library", onClick = onSearchLibrary)
+    }
+    SecondaryButton("Identify another plant", onClick = vm::reset)
+}
+
+private fun newPhotoFile(context: Context): File {
+    val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+    return File(dir, "photo_${System.currentTimeMillis()}.jpg")
+}
+
+private fun copyToCache(context: Context, uri: Uri): File? = runCatching {
+    val file = newPhotoFile(context)
+    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
+    file
+}.getOrNull()
