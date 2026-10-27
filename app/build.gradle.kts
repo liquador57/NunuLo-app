@@ -86,6 +86,7 @@ dependencies {
     implementation(libs.okhttp)
 
     implementation(libs.coil.compose)
+    implementation(libs.coil.network) // lets Coil load photos from URLs (signed sighting photos, plant images)
     implementation(libs.play.services.location)
     implementation(libs.androidx.work.runtime)
 

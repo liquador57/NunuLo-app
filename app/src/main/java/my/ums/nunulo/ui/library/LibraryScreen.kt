@@ -50,7 +50,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(Icons.Filled.CheckCircle, null, tint = NunuColors.Success, modifier = Modifier.size(14.dp))
-                Text("Works offline · ${plants.size} plants shown", color = NunuColors.Success, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("Works offline · ${plants.size} ${if (plants.size == 1) "plant" else "plants"} shown", color = NunuColors.Success, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
         if (plants.isEmpty()) {

@@ -1,6 +1,7 @@
 package my.ums.nunulo.data.repository
 
 import android.content.Context
+import android.util.Log
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -8,7 +9,9 @@ import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import my.ums.nunulo.data.local.PendingSightingDao
@@ -24,6 +27,7 @@ import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
 const val PHOTO_BUCKET = "sighting-photos"
+private const val TAG = "NunuLo"
 
 /** What the user filled in on the "Log a sighting" screen. */
 data class SightingDraft(
@@ -95,8 +99,10 @@ class SightingRepository(
         val uid = supabase.auth.currentUserOrNull()?.id ?: return false
         var allDone = true
         for (item in queued) {
-            val ok = runCatching { uploadOne(item, uid) }.isSuccess
-            if (!ok) allDone = false
+            runCatching { uploadOne(item, uid) }.onFailure {
+                Log.e(TAG, "Sighting upload failed, will retry", it)
+                allDone = false
+            }
         }
         return allDone
     }
@@ -106,7 +112,7 @@ class SightingRepository(
         var current = item
         if (current.uploadedPath == null) {
             val path = "$uid/sighting_${item.createdAt}.jpg"
-            supabase.storage.from(PHOTO_BUCKET).upload(path, photo.readBytes()) { upsert = true }
+            supabase.storage.from(PHOTO_BUCKET).upload(path, ImageEncoder.jpeg(photo)) { upsert = true }
             current = current.copy(uploadedPath = path)
             dao.update(current)
         }
@@ -153,14 +159,17 @@ class SightingRepository(
 
     /** After a retake request: upload the new photo and put the sighting back in the queue. */
     suspend fun resubmit(sightingId: Long, photo: File): Result<Unit> = runCatching {
+        supabase.auth.awaitInitialization()
         val uid = supabase.auth.currentUserOrNull()?.id ?: error("Not signed in")
         val path = "$uid/sighting_${sightingId}_retake_${System.currentTimeMillis()}.jpg"
-        supabase.storage.from(PHOTO_BUCKET).upload(path, photo.readBytes()) { upsert = true }
+        val bytes = withContext(Dispatchers.Default) { ImageEncoder.jpeg(photo) }
+        supabase.storage.from(PHOTO_BUCKET).upload(path, bytes) { upsert = true }
         supabase.postgrest.rpc("resubmit_sighting", buildJsonObject {
             put("p_sighting_id", sightingId)
             put("p_image_path", path)
         })
-    }
+        Unit
+    }.onFailure { Log.e(TAG, "Retake upload failed", it) }
 
     /** Short-lived link to a private sighting photo (owner, experts and admins only). */
     suspend fun photoUrl(path: String): String? =

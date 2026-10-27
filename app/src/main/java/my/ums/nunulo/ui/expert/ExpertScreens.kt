@@ -112,7 +112,8 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighti
     ) {
         item { ScreenHeader("Review queue", onBack = onBack) }
         item {
-            Text("${vm.sightings.size} sightings · ${vm.names.size} local names · ${vm.claims.size} claims",
+            Text(listOf(vm.sightings.size to "sighting", vm.names.size to "local name", vm.claims.size to "claim")
+                .joinToString(" · ") { (n, word) -> "$n $word" + if (n == 1) "" else "s" },
                 color = NunuColors.TextSecondary, fontSize = 14.sp)
         }
         item {

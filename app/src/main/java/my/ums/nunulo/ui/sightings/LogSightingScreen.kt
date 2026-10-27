@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -121,9 +123,13 @@ fun LogSightingScreen(vm: LogSightingViewModel, onBack: () -> Unit, onDone: () -
                     askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 })
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+                    .toggleable(value = vm.blurLocation, role = Role.Switch, onValueChange = { vm.blurLocation = it }),
+            ) {
                 Text("Blur my exact location on the public map", modifier = Modifier.weight(1f), fontSize = 14.sp)
-                Switch(checked = vm.blurLocation, onCheckedChange = { vm.blurLocation = it })
+                Switch(checked = vm.blurLocation, onCheckedChange = null)
             }
         }
 
@@ -138,8 +144,14 @@ fun LogSightingScreen(vm: LogSightingViewModel, onBack: () -> Unit, onDone: () -
             Text("Who shared this knowledge?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             OutlinedTextField(vm.sourcePerson, { vm.sourcePerson = it }, placeholder = { Text("e.g. grandmother, Kg. Tikolod") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(vm.consent, { vm.consent = it })
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .toggleable(value = vm.consent, role = Role.Checkbox, onValueChange = { vm.consent = it })
+                    .padding(vertical = 10.dp),
+            ) {
+                Checkbox(vm.consent, onCheckedChange = null)
                 Text("They agreed to share it with credit", fontSize = 14.sp)
             }
         }

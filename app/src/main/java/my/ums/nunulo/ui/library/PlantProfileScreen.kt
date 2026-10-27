@@ -86,7 +86,9 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit) {
 
         Callout(
             Icons.Filled.Shield, "Safety",
-            (plant.warnings?.takeIf { it.isNotBlank() } ?: "No warnings recorded.") + " Not medical advice.",
+            (plant.warnings?.takeIf { it.isNotBlank() } ?: "No warnings recorded.").let {
+                if (it.contains("Not medical advice", ignoreCase = true)) it else "$it Not medical advice."
+            },
             NunuColors.DangerSoft, NunuColors.Danger,
         )
 
