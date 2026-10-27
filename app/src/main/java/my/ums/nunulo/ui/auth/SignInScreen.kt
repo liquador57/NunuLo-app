@@ -57,6 +57,11 @@ fun SignInScreen(vm: SignInViewModel, onSignedIn: () -> Unit, onBack: () -> Unit
             onClick = { vm.submit(onSignedIn) },
             enabled = !vm.busy,
         )
+        if (!vm.isRegister) {
+            TextButton(onClick = vm::forgotPassword, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
+                Text("Forgot password?")
+            }
+        }
         TextButton(onClick = vm::toggleMode, modifier = Modifier.fillMaxWidth()) {
             Text(if (vm.isRegister) "I already have an account" else "Create an account")
         }

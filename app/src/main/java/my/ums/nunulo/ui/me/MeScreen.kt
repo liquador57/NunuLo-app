@@ -8,9 +8,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,12 +41,39 @@ fun MeScreen(
     onSignOut: () -> Unit,
     onRefreshProfile: () -> Unit,
     onMySightings: () -> Unit,
+    onProgress: () -> Unit,
     onNotifications: () -> Unit,
+    onDeleteAccount: (onResult: (Boolean) -> Unit) -> Unit,
     onExpertQueue: () -> Unit,
     onAdmin: () -> Unit,
 ) {
     // Points change when an expert reviews a sighting, so reload on every visit.
     LaunchedEffect(Unit) { onRefreshProfile() }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!deleting) confirmDelete = false },
+            title = { Text("Delete your account?") },
+            text = {
+                Text("This permanently deletes your account, photos, sightings, local names, claims, points and badges. " +
+                    "It cannot be undone.")
+            },
+            confirmButton = {
+                TextButton(enabled = !deleting, onClick = {
+                    deleting = true
+                    onDeleteAccount { ok ->
+                        deleting = false
+                        confirmDelete = false
+                        deleteError = if (ok) null else "Could not delete the account. Check your connection and try again."
+                    }
+                }) { Text(if (deleting) "Deleting…" else "Delete everything", color = NunuColors.Danger) }
+            },
+            dismissButton = { TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -55,6 +88,7 @@ fun MeScreen(
                 LabelValue("Points", profile.reputationPoints.toString())
             }
             PrimaryButton("My sightings", onClick = onMySightings)
+            SecondaryButton("Badges and leaderboard", onClick = onProgress)
             SecondaryButton("Notifications", onClick = onNotifications)
             if (profile.role == "expert" || profile.role == "admin") {
                 SecondaryButton("Expert review queue", onClick = onExpertQueue)
@@ -62,6 +96,13 @@ fun MeScreen(
             if (profile.role == "admin") {
                 SecondaryButton("Admin: library and roles", onClick = onAdmin)
             }
+            SecondaryButton("Sign out", onClick = onSignOut)
+            TextButton(onClick = { confirmDelete = true }) { Text("Delete my account and data", color = NunuColors.Danger) }
+            deleteError?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
+        } else if (session.signedIn) {
+            // Signed in, but the profile could not be loaded (offline after a fresh start).
+            Text("You are signed in. Your profile and points load when you are back online.", color = NunuColors.TextSecondary)
+            PrimaryButton("My sightings", onClick = onMySightings)
             SecondaryButton("Sign out", onClick = onSignOut)
         } else {
             Text("You are browsing as a guest.", color = NunuColors.TextSecondary)

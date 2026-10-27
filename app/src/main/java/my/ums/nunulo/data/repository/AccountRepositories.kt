@@ -7,7 +7,12 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import my.ums.nunulo.data.remote.CitationDto
+import my.ums.nunulo.data.remote.ExportRow
+import my.ums.nunulo.data.remote.NewCitation
 import my.ums.nunulo.data.remote.NewLookAlike
+import my.ums.nunulo.data.remote.NewPlantCitation
+import my.ums.nunulo.data.remote.PlantCitationDto
 import my.ums.nunulo.data.remote.NotificationRow
 import my.ums.nunulo.data.remote.PlantUpsert
 import my.ums.nunulo.data.remote.ProfileDto
@@ -33,6 +38,35 @@ class AdminRepository(private val supabase: SupabaseClient) {
 
     suspend fun addLookAlike(item: NewLookAlike): Result<Unit> = runCatching {
         supabase.from("look_alikes").insert(item)
+    }
+
+    suspend fun citations(): Result<List<CitationDto>> = runCatching {
+        supabase.from("source_citations").select { order("author", Order.ASCENDING) }.decodeList<CitationDto>()
+    }
+
+    suspend fun linkedCitationIds(plantId: Long): Result<Set<Long>> = runCatching {
+        supabase.from("plant_citations").select { filter { eq("plant_id", plantId) } }
+            .decodeList<PlantCitationDto>().map { it.citationId }.toSet()
+    }
+
+    suspend fun addCitation(citation: NewCitation): Result<CitationDto> = runCatching {
+        supabase.from("source_citations").insert(citation) { select() }.decodeSingle<CitationDto>()
+    }
+
+    /** Makes the plant's citation links exactly [citationIds]. */
+    suspend fun setPlantCitations(plantId: Long, citationIds: Set<Long>): Result<Unit> = runCatching {
+        val current = linkedCitationIds(plantId).getOrThrow()
+        val removed = current - citationIds
+        if (removed.isNotEmpty()) supabase.from("plant_citations").delete {
+            filter { eq("plant_id", plantId); isIn("citation_id", removed.toList()) }
+        }
+        val added = citationIds - current
+        if (added.isNotEmpty()) supabase.from("plant_citations").insert(added.map { NewPlantCitation(plantId, it, null) })
+    }
+
+    /** Confirmed sightings for researchers; blurred points stay blurred in the export. */
+    suspend fun exportConfirmed(): Result<List<ExportRow>> = runCatching {
+        supabase.postgrest.rpc("export_confirmed_sightings").decodeList<ExportRow>()
     }
 
     suspend fun users(): Result<List<ProfileDto>> = runCatching {

@@ -4,10 +4,13 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.auth.user.UserInfo
+import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import my.ums.nunulo.data.remote.AUTH_REDIRECT
 import my.ums.nunulo.data.remote.ProfileDto
 
 /**
@@ -38,6 +41,23 @@ class AuthRepository(private val supabase: SupabaseClient) {
     }
 
     suspend fun signOut(): Result<Unit> = runCatching { supabase.auth.signOut() }
+
+    /** Emails a reset link that opens the app (nunulo://auth) on the "new password" screen. */
+    suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
+        supabase.auth.resetPasswordForEmail(email.trim(), redirectUrl = AUTH_REDIRECT)
+    }
+
+    suspend fun updatePassword(newPassword: String): Result<UserInfo> = runCatching {
+        supabase.auth.updateUser { password = newPassword }
+    }
+
+    /** Deletes the account, its photos and all its records on the server (PDPA), then signs out. */
+    suspend fun deleteAccount(): Result<Unit> = runCatching {
+        supabase.functions.invoke("delete-account")
+        runCatching { supabase.auth.signOut() }
+        // The server session is gone; make sure the local one is too.
+        supabase.auth.clearSession()
+    }
 
     suspend fun profile(): Result<ProfileDto?> = runCatching {
         val uid = currentUserId() ?: return@runCatching null

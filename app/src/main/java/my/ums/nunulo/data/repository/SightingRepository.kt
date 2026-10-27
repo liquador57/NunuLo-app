@@ -12,7 +12,11 @@ import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import my.ums.nunulo.data.local.PendingSightingDao
 import my.ums.nunulo.data.local.PendingSightingEntity
@@ -44,6 +48,10 @@ data class MySighting(
     /** Latest expert feedback (reason for a retake or rejection, or a note). */
     val feedback: String?,
 )
+
+/** Last list downloaded, so "My sightings" still shows something offline. */
+@Serializable
+private data class SightingsCache(val userId: String, val rows: List<SightingRow>, val feedback: Map<Long, String?>)
 
 /**
  * Sightings are saved locally first and uploaded by [SightingUploadWorker],
@@ -143,7 +151,10 @@ class SightingRepository(
         photo.delete()
     }
 
+    private val cacheFile get() = File(context.filesDir, "my_sightings.json")
+
     suspend fun mySightings(): Result<List<MySighting>> = runCatching {
+        supabase.auth.awaitInitialization()
         val uid = supabase.auth.currentUserOrNull()?.id ?: return@runCatching emptyList()
         val rows = supabase.from("sightings").select {
             filter { eq("user_id", uid) }
@@ -153,21 +164,45 @@ class SightingRepository(
             filter { isIn("sighting_id", rows.map { it.id }) }
             order("created_at", Order.DESCENDING)
         }.decodeList<ReviewRow>().groupBy { it.sightingId }.mapValues { it.value.first().feedback }
-        val plants = library.plantsById()
-        rows.map { MySighting(it, it.plantId?.let(plants::get), feedback[it.id]) }
+        withContext(Dispatchers.IO) {
+            runCatching { cacheFile.writeText(Json.encodeToString(SightingsCache(uid, rows, feedback))) }
+        }
+        toMySightings(rows, feedback)
     }
 
-    /** After a retake request: upload the new photo and put the sighting back in the queue. */
+    /** The last downloaded list for the signed-in user, or null if there is none. */
+    suspend fun cachedMySightings(): List<MySighting>? {
+        val uid = supabase.auth.currentUserOrNull()?.id ?: return null
+        val cache = withContext(Dispatchers.IO) {
+            runCatching { Json.decodeFromString<SightingsCache>(cacheFile.readText()) }.getOrNull()
+        } ?: return null
+        return if (cache.userId == uid) toMySightings(cache.rows, cache.feedback) else null
+    }
+
+    private suspend fun toMySightings(rows: List<SightingRow>, feedback: Map<Long, String?>): List<MySighting> {
+        val plants = library.plantsById()
+        return rows.map { MySighting(it, it.plantId?.let(plants::get), feedback[it.id]) }
+    }
+
+    /** Removes the cached list (on sign-out or account deletion). */
+    fun clearCache() {
+        cacheFile.delete()
+    }
+
+    /** After a retake request: upload the new photo, put the sighting back in the queue, delete the old photo. */
     suspend fun resubmit(sightingId: Long, photo: File): Result<Unit> = runCatching {
         supabase.auth.awaitInitialization()
         val uid = supabase.auth.currentUserOrNull()?.id ?: error("Not signed in")
         val path = "$uid/sighting_${sightingId}_retake_${System.currentTimeMillis()}.jpg"
         val bytes = withContext(Dispatchers.Default) { ImageEncoder.jpeg(photo) }
         supabase.storage.from(PHOTO_BUCKET).upload(path, bytes) { upsert = true }
-        supabase.postgrest.rpc("resubmit_sighting", buildJsonObject {
+        val oldPath = supabase.postgrest.rpc("resubmit_sighting", buildJsonObject {
             put("p_sighting_id", sightingId)
             put("p_image_path", path)
-        })
+        }).decodeAs<JsonElement>().jsonPrimitive.content
+        // The replaced photo is no longer needed; a failure here does not undo the resubmission.
+        runCatching { supabase.storage.from(PHOTO_BUCKET).delete(oldPath) }
+            .onFailure { Log.w(TAG, "Could not delete old photo", it) }
         Unit
     }.onFailure { Log.e(TAG, "Retake upload failed", it) }
 

@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// Keys live in local.properties (not committed to Git).
+// Keys live in local.properties (not committed to Git). The Plant.id key lives on the server.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -31,7 +31,6 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", localProp("SUPABASE_URL"))
         buildConfigField("String", "SUPABASE_KEY", localProp("SUPABASE_KEY"))
-        buildConfigField("String", "PLANT_ID_API_KEY", localProp("PLANT_ID_API_KEY"))
     }
 
     buildTypes {
@@ -77,17 +76,14 @@ dependencies {
     implementation(libs.supabase.postgrest)
     implementation(libs.supabase.auth)
     implementation(libs.supabase.storage)
+    implementation(libs.supabase.functions) // "identify" and "delete-account" Edge Functions
     implementation(libs.ktor.client.okhttp)
     implementation(libs.kotlinx.serialization.json)
-
-    // Plant.id API (Retrofit)
-    implementation(libs.retrofit)
-    implementation(libs.retrofit.kotlinx.serialization)
-    implementation(libs.okhttp)
 
     implementation(libs.coil.compose)
     implementation(libs.coil.network) // lets Coil load photos from URLs (signed sighting photos, plant images)
     implementation(libs.play.services.location)
+    implementation(libs.osmdroid) // OpenStreetMap sightings map (no API key needed)
     implementation(libs.androidx.work.runtime)
 
     testImplementation(libs.junit)

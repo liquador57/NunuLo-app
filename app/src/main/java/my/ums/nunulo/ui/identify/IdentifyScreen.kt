@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import my.ums.nunulo.data.repository.SightingDraft
 import my.ums.nunulo.ui.components.Callout
 import my.ums.nunulo.ui.components.copyToCache
 import my.ums.nunulo.ui.components.rememberCamera
@@ -60,10 +62,12 @@ import kotlin.math.roundToInt
 @Composable
 fun IdentifyScreen(
     vm: IdentifyViewModel,
+    signedIn: Boolean,
     onBack: () -> Unit,
+    onSignIn: () -> Unit,
     onOpenPlant: (Long) -> Unit,
     onSearchLibrary: () -> Unit,
-    onLogSighting: (IdentifyResultUi) -> Unit,
+    onLogSighting: (SightingDraft) -> Unit,
 ) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
@@ -93,12 +97,16 @@ fun IdentifyScreen(
         ScreenHeader("Identify plant", onBack = {
             if (state is IdentifyState.Idle) onBack() else vm.reset()
         })
-        if (vm.isDemoMode) {
+        if (!signedIn) {
+            // Identification goes through the server, which counts a daily limit per account.
             Callout(
-                Icons.Filled.Info, "Demo mode",
-                "No Plant.id API key is set, so results are a fixed example. Add your key in local.properties.",
+                Icons.Filled.Info, "Sign in to identify plants",
+                "Each account gets 20 identifications a day. You can browse the library without an account.",
                 NunuColors.InfoSoft, NunuColors.Info,
             )
+            PrimaryButton("Sign in", onClick = onSignIn)
+            SecondaryButton("Search the library", onClick = onSearchLibrary)
+            return@Column
         }
 
         when (val s = state) {
@@ -115,6 +123,21 @@ fun IdentifyScreen(
                 Callout(Icons.Filled.Warning, "Could not identify", s.message, NunuColors.WarningSoft, NunuColors.Warning)
                 PrimaryButton("Try again", onClick = vm::reset)
                 SecondaryButton("Search the library", onClick = onSearchLibrary)
+            }
+            is IdentifyState.Offline -> {
+                AsyncImage(
+                    model = s.photo, contentDescription = "Your photo", contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
+                )
+                Callout(
+                    Icons.Filled.WifiOff, "You are offline",
+                    "Plants can't be identified without internet. Save the sighting now and an expert will name it, " +
+                        "or find the plant yourself in the offline library.",
+                    NunuColors.WarningSoft, NunuColors.Warning,
+                )
+                PrimaryButton("Save sighting without ID (+10 pts)", onClick = { onLogSighting(s.toDraft()) })
+                SecondaryButton("Find it in the library", onClick = onSearchLibrary)
+                SecondaryButton("Try again", onClick = { vm.onPhotoReady(s.photo) })
             }
             is IdentifyState.Result -> ResultContent(s.ui, vm, onOpenPlant, onSearchLibrary, onLogSighting)
         }
@@ -142,7 +165,7 @@ private fun IdleContent(onCamera: () -> Unit, onGallery: () -> Unit, error: Stri
     PrimaryButton("Take a photo", onClick = onCamera)
     SecondaryButton("Choose from gallery", onClick = onGallery)
     Text(
-        "Identification needs internet. The library itself works offline.",
+        "Identification needs internet. Offline, you can still save the sighting for an expert to name.",
         color = NunuColors.TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -153,8 +176,15 @@ private fun ResultContent(
     vm: IdentifyViewModel,
     onOpenPlant: (Long) -> Unit,
     onSearchLibrary: () -> Unit,
-    onLogSighting: (IdentifyResultUi) -> Unit,
+    onLogSighting: (SightingDraft) -> Unit,
 ) {
+    if (ui.outcome.demo) {
+        Callout(
+            Icons.Filled.Info, "Demo result",
+            "The server has no Plant.id key yet, so this is a fixed example answer.",
+            NunuColors.InfoSoft, NunuColors.Info,
+        )
+    }
     AsyncImage(
         model = ui.photo,
         contentDescription = "Your photo",
@@ -210,7 +240,7 @@ private fun ResultContent(
     }
     SecondaryButton(
         if (match != null) "Log this sighting (+10 pts)" else "Log sighting anyway (+10 pts)",
-        onClick = { onLogSighting(ui) },
+        onClick = { onLogSighting(ui.toDraft()) },
     )
     SecondaryButton("Identify another plant", onClick = vm::reset)
 }

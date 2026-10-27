@@ -41,8 +41,11 @@ class AppViewModel(
         viewModelScope.launch {
             auth.sessionStatus.collect { status ->
                 when (status) {
-                    is SessionStatus.Authenticated ->
-                        _session.value = SessionUi(loading = false, signedIn = true, profile = auth.profile().getOrNull())
+                    // Offline the profile can't load; keep the one we already have.
+                    is SessionStatus.Authenticated -> _session.value = SessionUi(
+                        loading = false, signedIn = true,
+                        profile = auth.profile().getOrNull() ?: _session.value.profile,
+                    )
                     is SessionStatus.NotAuthenticated ->
                         _session.value = SessionUi(loading = false, signedIn = false)
                     else -> Unit
@@ -63,11 +66,16 @@ class AppViewModel(
 
     fun reloadProfile() {
         viewModelScope.launch {
-            if (_session.value.signedIn) _session.value = _session.value.copy(profile = auth.profile().getOrNull())
+            if (!_session.value.signedIn) return@launch
+            auth.profile().getOrNull()?.let { _session.value = _session.value.copy(profile = it) }
         }
     }
 
     fun signOut() {
         viewModelScope.launch { auth.signOut() }
+    }
+
+    fun deleteAccount(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch { onResult(auth.deleteAccount().isSuccess) }
     }
 }

@@ -54,7 +54,15 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
             loading = true
             repo.mySightings()
                 .onSuccess { items = it; message = null }
-                .onFailure { message = "Could not load your sightings. Check your internet connection." }
+                .onFailure {
+                    val cached = repo.cachedMySightings()
+                    if (cached != null) {
+                        items = cached
+                        message = "You are offline. Showing your sightings from the last time you were online."
+                    } else {
+                        message = "Could not load your sightings. Check your internet connection."
+                    }
+                }
             loading = false
         }
     }
@@ -100,8 +108,9 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     LeafThumb(44)
                     Column(Modifier.weight(1f)) {
-                        Text(s.plant?.localName ?: "Not in library", fontWeight = FontWeight.SemiBold)
-                        Text(s.row.apiSpecies ?: "Unknown species", fontStyle = FontStyle.Italic,
+                        Text(s.plant?.localName ?: if (s.row.apiSpecies == null) "Not identified yet" else "Not in library",
+                            fontWeight = FontWeight.SemiBold)
+                        Text(s.row.apiSpecies ?: "Waiting for an expert", fontStyle = FontStyle.Italic,
                             color = NunuColors.TextSecondary, fontSize = 13.sp)
                         Text(s.row.createdAt.take(10), color = NunuColors.TextSecondary, fontSize = 12.sp)
                     }
@@ -113,7 +122,9 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
                         "retake_requested" -> NunuColors.Warning
                         else -> NunuColors.Success
                     }
-                    Text("Expert: $it", color = color, fontSize = 13.sp)
+                    // After a retake the sighting is pending again, so the old reason is only history.
+                    val label = if (s.row.status == "pending") "Earlier note" else "Expert"
+                    Text("$label: $it", color = if (s.row.status == "pending") NunuColors.TextSecondary else color, fontSize = 13.sp)
                 }
                 if (s.row.status == "retake_requested") {
                     SecondaryButton("Retake photo", onClick = { retakeId = s.row.id; camera() })

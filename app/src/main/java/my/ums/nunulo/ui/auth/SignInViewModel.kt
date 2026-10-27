@@ -52,6 +52,22 @@ class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
         }
     }
 
+    fun forgotPassword() {
+        info = null
+        if (!email.contains('@')) {
+            error = "Enter your email above first, then tap \"Forgot password\"."
+            return
+        }
+        error = null
+        busy = true
+        viewModelScope.launch {
+            auth.sendPasswordReset(email)
+                .onSuccess { info = "If that email has an account, a reset link is on its way. Open it on this phone." }
+                .onFailure { error = friendly(it) }
+            busy = false
+        }
+    }
+
     private fun validate(): String? = when {
         isRegister && displayName.isBlank() -> "Enter your name."
         !email.contains('@') -> "Enter a valid email address."

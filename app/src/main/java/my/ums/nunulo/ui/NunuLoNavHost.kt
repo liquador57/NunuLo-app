@@ -16,6 +16,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -32,11 +33,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import my.ums.nunulo.NunuLoApp
-import my.ums.nunulo.data.repository.SightingDraft
 import my.ums.nunulo.ui.admin.AdminScreen
 import my.ums.nunulo.ui.admin.AdminViewModel
 import my.ums.nunulo.ui.admin.PlantEditScreen
 import my.ums.nunulo.ui.admin.PlantEditViewModel
+import my.ums.nunulo.ui.auth.ResetPasswordScreen
+import my.ums.nunulo.ui.auth.ResetPasswordViewModel
 import my.ums.nunulo.ui.auth.SignInScreen
 import my.ums.nunulo.ui.auth.SignInViewModel
 import my.ums.nunulo.ui.components.ScreenHeader
@@ -51,7 +53,11 @@ import my.ums.nunulo.ui.library.LibraryScreen
 import my.ums.nunulo.ui.library.LibraryViewModel
 import my.ums.nunulo.ui.library.PlantProfileScreen
 import my.ums.nunulo.ui.library.PlantViewModel
+import my.ums.nunulo.ui.map.MapScreen
+import my.ums.nunulo.ui.map.MapViewModel
 import my.ums.nunulo.ui.me.MeScreen
+import my.ums.nunulo.ui.me.ProgressScreen
+import my.ums.nunulo.ui.me.ProgressViewModel
 import my.ums.nunulo.ui.onboarding.ConsentScreen
 import my.ums.nunulo.ui.sightings.LogSightingScreen
 import my.ums.nunulo.ui.sightings.LogSightingViewModel
@@ -77,6 +83,8 @@ object Routes {
     const val EXPERT_REVIEW = "expert/{id}"
     const val ADMIN = "admin"
     const val ADMIN_PLANT = "admin/plant/{id}"
+    const val PROGRESS = "progress"
+    const val RESET_PASSWORD = "reset"
     fun plant(id: Long) = "plant/$id"
     fun expertReview(id: Long) = "expert/$id"
     /** id = -1 creates a new plant. */
@@ -106,6 +114,12 @@ fun NunuLoNavHost() {
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val showTabs = tabs.any { it.route == currentRoute }
+
+    // A password-reset link was opened: ask for the new password.
+    val recovery by container.passwordRecovery.collectAsStateWithLifecycle()
+    LaunchedEffect(recovery) {
+        if (recovery) nav.navigate(Routes.RESET_PASSWORD) { launchSingleTop = true }
+    }
 
     Scaffold(
         containerColor = NunuColors.Page,
@@ -163,22 +177,14 @@ fun NunuLoNavHost() {
                 }
                 IdentifyScreen(
                     vm,
+                    signedIn = session.signedIn,
                     onBack = { nav.navigateTab(Routes.HOME) },
+                    onSignIn = { nav.navigate(Routes.SIGN_IN) },
                     onOpenPlant = { nav.navigate(Routes.plant(it)) },
                     onSearchLibrary = { nav.navigateTab(Routes.LIBRARY) },
-                    onLogSighting = { result ->
-                        if (!session.signedIn) {
-                            nav.navigate(Routes.SIGN_IN)
-                        } else {
-                            container.sightingDraft = SightingDraft(
-                                photo = result.photo,
-                                location = result.location,
-                                plant = result.match,
-                                apiSpecies = result.selected.scientificName,
-                                apiConfidence = result.selected.probability * 100,
-                            )
-                            nav.navigate(Routes.LOG_SIGHTING)
-                        }
+                    onLogSighting = { draft ->
+                        container.sightingDraft = draft
+                        nav.navigate(Routes.LOG_SIGHTING)
                     },
                 )
             }
@@ -228,16 +234,40 @@ fun NunuLoNavHost() {
                 val vm: PlantEditViewModel = viewModel { PlantEditViewModel(id, container.adminRepository, container.libraryRepository) }
                 PlantEditScreen(vm, isNew = id == null, onBack = { nav.popBackStack() })
             }
-            composable(Routes.MAP) { ComingSoon("Sightings map", "The map of confirmed sightings arrives in Iteration 3.") }
+            composable(Routes.MAP) {
+                val vm: MapViewModel = viewModel { MapViewModel(container.mapRepository) }
+                MapScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
+            }
+            composable(Routes.PROGRESS) {
+                val vm: ProgressViewModel = viewModel { ProgressViewModel(container.progressRepository) }
+                ProgressScreen(vm, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.RESET_PASSWORD) {
+                val vm: ResetPasswordViewModel = viewModel { ResetPasswordViewModel(container.authRepository) }
+                ResetPasswordScreen(vm, onDone = {
+                    container.passwordRecovery.value = false
+                    nav.navigateTab(Routes.ME)
+                })
+            }
             composable(Routes.ME) {
                 MeScreen(
                     session = session, plantCount = plantCount, syncing = syncing,
                     onSync = appVm::refreshLibrary,
                     onSignIn = { nav.navigate(Routes.SIGN_IN) },
-                    onSignOut = appVm::signOut,
+                    onSignOut = {
+                        container.sightingRepository.clearCache()
+                        appVm.signOut()
+                    },
                     onRefreshProfile = appVm::reloadProfile,
                     onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
+                    onProgress = { nav.navigate(Routes.PROGRESS) },
                     onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                    onDeleteAccount = { onResult ->
+                        appVm.deleteAccount { ok ->
+                            if (ok) container.sightingRepository.clearCache()
+                            onResult(ok)
+                        }
+                    },
                     onExpertQueue = { nav.navigate(Routes.EXPERT) },
                     onAdmin = { nav.navigate(Routes.ADMIN) },
                 )

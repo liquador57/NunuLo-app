@@ -104,8 +104,8 @@ fun LogSightingScreen(vm: LogSightingViewModel, onBack: () -> Unit, onDone: () -
     ) {
         ScreenHeader("Log a sighting", onBack = onBack)
         PlantRow(
-            title = plant?.localName ?: "Not in the library",
-            scientificName = vm.draft.apiSpecies ?: "Unknown species",
+            title = plant?.localName ?: if (vm.draft.apiSpecies == null) "Not identified yet" else "Not in the library",
+            scientificName = vm.draft.apiSpecies ?: "An expert will identify it",
             meta = vm.draft.apiConfidence?.let { "Plant.id ${it.toInt()}% match" },
             onClick = null,
         )
