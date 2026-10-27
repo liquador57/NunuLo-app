@@ -32,9 +32,18 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import my.ums.nunulo.NunuLoApp
+import my.ums.nunulo.data.repository.SightingDraft
+import my.ums.nunulo.ui.admin.AdminScreen
+import my.ums.nunulo.ui.admin.AdminViewModel
+import my.ums.nunulo.ui.admin.PlantEditScreen
+import my.ums.nunulo.ui.admin.PlantEditViewModel
 import my.ums.nunulo.ui.auth.SignInScreen
 import my.ums.nunulo.ui.auth.SignInViewModel
 import my.ums.nunulo.ui.components.ScreenHeader
+import my.ums.nunulo.ui.expert.ExpertQueueScreen
+import my.ums.nunulo.ui.expert.ExpertQueueViewModel
+import my.ums.nunulo.ui.expert.ExpertReviewScreen
+import my.ums.nunulo.ui.expert.ExpertReviewViewModel
 import my.ums.nunulo.ui.home.HomeScreen
 import my.ums.nunulo.ui.identify.IdentifyScreen
 import my.ums.nunulo.ui.identify.IdentifyViewModel
@@ -44,6 +53,12 @@ import my.ums.nunulo.ui.library.PlantProfileScreen
 import my.ums.nunulo.ui.library.PlantViewModel
 import my.ums.nunulo.ui.me.MeScreen
 import my.ums.nunulo.ui.onboarding.ConsentScreen
+import my.ums.nunulo.ui.sightings.LogSightingScreen
+import my.ums.nunulo.ui.sightings.LogSightingViewModel
+import my.ums.nunulo.ui.sightings.MySightingsScreen
+import my.ums.nunulo.ui.sightings.MySightingsViewModel
+import my.ums.nunulo.ui.sightings.NotificationsScreen
+import my.ums.nunulo.ui.sightings.NotificationsViewModel
 import my.ums.nunulo.ui.theme.NunuColors
 
 object Routes {
@@ -55,7 +70,17 @@ object Routes {
     const val MAP = "map"
     const val ME = "me"
     const val PLANT = "plant/{id}"
+    const val LOG_SIGHTING = "log"
+    const val MY_SIGHTINGS = "mysightings"
+    const val NOTIFICATIONS = "notifications"
+    const val EXPERT = "expert"
+    const val EXPERT_REVIEW = "expert/{id}"
+    const val ADMIN = "admin"
+    const val ADMIN_PLANT = "admin/plant/{id}"
     fun plant(id: Long) = "plant/$id"
+    fun expertReview(id: Long) = "expert/$id"
+    /** id = -1 creates a new plant. */
+    fun adminPlant(id: Long) = "admin/plant/$id"
 }
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
@@ -141,7 +166,67 @@ fun NunuLoNavHost() {
                     onBack = { nav.navigateTab(Routes.HOME) },
                     onOpenPlant = { nav.navigate(Routes.plant(it)) },
                     onSearchLibrary = { nav.navigateTab(Routes.LIBRARY) },
+                    onLogSighting = { result ->
+                        if (!session.signedIn) {
+                            nav.navigate(Routes.SIGN_IN)
+                        } else {
+                            container.sightingDraft = SightingDraft(
+                                photo = result.photo,
+                                location = result.location,
+                                plant = result.match,
+                                apiSpecies = result.selected.scientificName,
+                                apiConfidence = result.selected.probability * 100,
+                            )
+                            nav.navigate(Routes.LOG_SIGHTING)
+                        }
+                    },
                 )
+            }
+            composable(Routes.LOG_SIGHTING) {
+                val draft = container.sightingDraft
+                if (draft == null) {
+                    ComingSoon("Log a sighting", "Identify a plant first.")
+                } else {
+                    val vm: LogSightingViewModel = viewModel {
+                        LogSightingViewModel(draft, container.sightingRepository, container.locationProvider)
+                    }
+                    LogSightingScreen(vm, onBack = { nav.popBackStack() }, onDone = {
+                        container.sightingDraft = null
+                        nav.navigate(Routes.MY_SIGHTINGS) { popUpTo(Routes.IDENTIFY) }
+                    })
+                }
+            }
+            composable(Routes.MY_SIGHTINGS) {
+                val vm: MySightingsViewModel = viewModel { MySightingsViewModel(container.sightingRepository) }
+                MySightingsScreen(vm, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.NOTIFICATIONS) {
+                val vm: NotificationsViewModel = viewModel { NotificationsViewModel(container.notificationRepository) }
+                NotificationsScreen(vm, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.EXPERT) {
+                val vm: ExpertQueueViewModel = viewModel { ExpertQueueViewModel(container.reviewRepository, container.libraryRepository) }
+                ExpertQueueScreen(vm, onBack = { nav.popBackStack() }, onOpenSighting = { nav.navigate(Routes.expertReview(it)) })
+            }
+            composable(Routes.EXPERT_REVIEW, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                val id = entry.arguments?.getLong("id") ?: 0L
+                val vm: ExpertReviewViewModel = viewModel {
+                    ExpertReviewViewModel(id, container.reviewRepository, container.sightingRepository, container.libraryRepository)
+                }
+                ExpertReviewScreen(vm, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.ADMIN) {
+                val vm: AdminViewModel = viewModel { AdminViewModel(container.adminRepository, container.libraryRepository) }
+                AdminScreen(
+                    vm, onBack = { nav.popBackStack() },
+                    onEditPlant = { nav.navigate(Routes.adminPlant(it)) },
+                    onNewPlant = { nav.navigate(Routes.adminPlant(-1)) },
+                )
+            }
+            composable(Routes.ADMIN_PLANT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+                val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
+                val vm: PlantEditViewModel = viewModel { PlantEditViewModel(id, container.adminRepository, container.libraryRepository) }
+                PlantEditScreen(vm, isNew = id == null, onBack = { nav.popBackStack() })
             }
             composable(Routes.MAP) { ComingSoon("Sightings map", "The map of confirmed sightings arrives in Iteration 3.") }
             composable(Routes.ME) {
@@ -150,6 +235,11 @@ fun NunuLoNavHost() {
                     onSync = appVm::refreshLibrary,
                     onSignIn = { nav.navigate(Routes.SIGN_IN) },
                     onSignOut = appVm::signOut,
+                    onRefreshProfile = appVm::reloadProfile,
+                    onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
+                    onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                    onExpertQueue = { nav.navigate(Routes.EXPERT) },
+                    onAdmin = { nav.navigate(Routes.ADMIN) },
                 )
             }
         }

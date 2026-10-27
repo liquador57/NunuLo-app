@@ -113,6 +113,19 @@ fun Pill(text: String, background: Color, foreground: Color, modifier: Modifier 
     )
 }
 
+/** Coloured chip for a sighting status as stored in the database. */
+@Composable
+fun StatusChip(status: String) {
+    val (label, bg, fg) = when (status) {
+        "pending" -> Triple("Pending", NunuColors.InfoSoft, NunuColors.Info)
+        "confirmed" -> Triple("Confirmed", NunuColors.SuccessSoft, NunuColors.Success)
+        "retake_requested" -> Triple("Retake", NunuColors.WarningSoft, NunuColors.Warning)
+        "rejected" -> Triple("Rejected", NunuColors.DangerSoft, NunuColors.Danger)
+        else -> Triple(status, NunuColors.Page, NunuColors.Text)
+    }
+    Pill(label, bg, fg)
+}
+
 @Composable
 fun LeafThumb(size: Int = 48) {
     Box(

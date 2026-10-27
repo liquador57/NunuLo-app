@@ -32,6 +32,9 @@ class LibraryRepository(
     suspend fun findMatch(scientificName: String): PlantEntity? =
         dao.findByScientificName(scientificName.trim())
 
+    /** All library plants keyed by id, for showing names next to sightings. */
+    suspend fun plantsById(): Map<Long, PlantEntity> = dao.allPlants().associateBy { it.id }
+
     suspend fun refresh(): Result<Int> = runCatching {
         val plants = supabase.from("verified_plants").select().decodeList<PlantDto>()
         val lookAlikes = supabase.from("look_alikes").select().decodeList<LookAlikeDto>()

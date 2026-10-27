@@ -1,9 +1,6 @@
 package my.ums.nunulo.ui.identify
 
 import android.Manifest
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,10 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import my.ums.nunulo.ui.components.Callout
+import my.ums.nunulo.ui.components.copyToCache
+import my.ums.nunulo.ui.components.rememberCamera
 import my.ums.nunulo.ui.components.IconCircle
 import my.ums.nunulo.ui.components.Pill
 import my.ums.nunulo.ui.components.PrimaryButton
@@ -57,7 +55,6 @@ import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
-import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
@@ -66,28 +63,19 @@ fun IdentifyScreen(
     onBack: () -> Unit,
     onOpenPlant: (Long) -> Unit,
     onSearchLibrary: () -> Unit,
+    onLogSighting: (IdentifyResultUi) -> Unit,
 ) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
-    var pendingPhoto by remember { mutableStateOf<File?>(null) }
     var cameraError by remember { mutableStateOf<String?>(null) }
 
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
-        val file = pendingPhoto
-        if (saved && file != null) vm.onPhotoReady(file)
-    }
+    val openCamera = rememberCamera(onPhoto = vm::onPhotoReady, onError = { cameraError = it })
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) copyToCache(context, uri)?.let(vm::onPhotoReady)
     }
-    // Location is optional: whatever the user answers, we continue to the camera.
+    // Location is optional for identifying: whatever the user answers, we continue to the camera.
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        val file = newPhotoFile(context)
-        pendingPhoto = file
-        try {
-            takePicture.launch(FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file))
-        } catch (_: ActivityNotFoundException) {
-            cameraError = "No camera app found. Choose a photo from the gallery instead."
-        }
+        openCamera()
     }
     fun startCamera() {
         cameraError = null
@@ -128,7 +116,7 @@ fun IdentifyScreen(
                 PrimaryButton("Try again", onClick = vm::reset)
                 SecondaryButton("Search the library", onClick = onSearchLibrary)
             }
-            is IdentifyState.Result -> ResultContent(s.ui, vm, onOpenPlant, onSearchLibrary)
+            is IdentifyState.Result -> ResultContent(s.ui, vm, onOpenPlant, onSearchLibrary, onLogSighting)
         }
     }
 }
@@ -165,6 +153,7 @@ private fun ResultContent(
     vm: IdentifyViewModel,
     onOpenPlant: (Long) -> Unit,
     onSearchLibrary: () -> Unit,
+    onLogSighting: (IdentifyResultUi) -> Unit,
 ) {
     AsyncImage(
         model = ui.photo,
@@ -219,16 +208,9 @@ private fun ResultContent(
         )
         PrimaryButton("Search the library", onClick = onSearchLibrary)
     }
+    SecondaryButton(
+        if (match != null) "Log this sighting (+10 pts)" else "Log sighting anyway (+10 pts)",
+        onClick = { onLogSighting(ui) },
+    )
     SecondaryButton("Identify another plant", onClick = vm::reset)
 }
-
-private fun newPhotoFile(context: Context): File {
-    val dir = File(context.cacheDir, "photos").apply { mkdirs() }
-    return File(dir, "photo_${System.currentTimeMillis()}.jpg")
-}
-
-private fun copyToCache(context: Context, uri: Uri): File? = runCatching {
-    val file = newPhotoFile(context)
-    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } }
-    file
-}.getOrNull()

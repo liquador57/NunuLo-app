@@ -25,6 +25,9 @@ abstract class LibraryDao {
     @Query("SELECT * FROM plants WHERE id = :id")
     abstract fun observePlant(id: Long): Flow<PlantEntity?>
 
+    @Query("SELECT * FROM plants ORDER BY localName")
+    abstract suspend fun allPlants(): List<PlantEntity>
+
     @Query("SELECT COUNT(*) FROM plants")
     abstract fun observeCount(): Flow<Int>
 

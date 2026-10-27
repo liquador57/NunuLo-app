@@ -1,0 +1,168 @@
+package my.ums.nunulo.data.repository
+
+import android.content.Context
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.postgrest.rpc
+import io.github.jan.supabase.storage.storage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import my.ums.nunulo.data.local.PendingSightingDao
+import my.ums.nunulo.data.local.PendingSightingEntity
+import my.ums.nunulo.data.local.PlantEntity
+import my.ums.nunulo.data.remote.NewClaim
+import my.ums.nunulo.data.remote.NewNameVariant
+import my.ums.nunulo.data.remote.NewSighting
+import my.ums.nunulo.data.remote.ReviewRow
+import my.ums.nunulo.data.remote.SightingRow
+import my.ums.nunulo.work.SightingUploadWorker
+import java.io.File
+import kotlin.time.Duration.Companion.minutes
+
+const val PHOTO_BUCKET = "sighting-photos"
+
+/** What the user filled in on the "Log a sighting" screen. */
+data class SightingDraft(
+    val photo: File,
+    val location: GeoPoint?,
+    val plant: PlantEntity?,
+    val apiSpecies: String?,
+    val apiConfidence: Double?,
+)
+
+data class MySighting(
+    val row: SightingRow,
+    val plant: PlantEntity?,
+    /** Latest expert feedback (reason for a retake or rejection, or a note). */
+    val feedback: String?,
+)
+
+/**
+ * Sightings are saved locally first and uploaded by [SightingUploadWorker],
+ * so a sighting logged in the forest without signal is not lost.
+ */
+class SightingRepository(
+    private val context: Context,
+    private val supabase: SupabaseClient,
+    private val dao: PendingSightingDao,
+    private val library: LibraryRepository,
+) {
+    val pendingCount: Flow<Int> = dao.observeCount()
+
+    suspend fun queue(
+        draft: SightingDraft,
+        location: GeoPoint,
+        blurLocation: Boolean,
+        localName: String?,
+        district: String?,
+        sourcePerson: String?,
+        consentGiven: Boolean,
+        claimText: String?,
+    ) {
+        // Keep the photo in app storage (the cache can be cleared before upload).
+        val dir = File(context.filesDir, "pending").apply { mkdirs() }
+        val kept = File(dir, draft.photo.name)
+        if (!kept.exists()) draft.photo.copyTo(kept)
+        dao.insert(
+            PendingSightingEntity(
+                photoPath = kept.path,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                blurLocation = blurLocation,
+                plantId = draft.plant?.id,
+                apiSpecies = draft.apiSpecies,
+                apiConfidence = draft.apiConfidence,
+                localName = localName?.trim()?.takeIf { it.isNotEmpty() },
+                district = district?.trim()?.takeIf { it.isNotEmpty() },
+                sourcePerson = sourcePerson?.trim()?.takeIf { it.isNotEmpty() },
+                consentGiven = consentGiven,
+                claimText = claimText?.trim()?.takeIf { it.isNotEmpty() },
+                createdAt = System.currentTimeMillis(),
+            )
+        )
+        SightingUploadWorker.enqueue(context)
+    }
+
+    /** Uploads every queued sighting. Returns false if any is left for a later retry. */
+    suspend fun uploadPending(): Boolean {
+        val queued = dao.all()
+        if (queued.isEmpty()) return true
+        supabase.auth.awaitInitialization()
+        val uid = supabase.auth.currentUserOrNull()?.id ?: return false
+        var allDone = true
+        for (item in queued) {
+            val ok = runCatching { uploadOne(item, uid) }.isSuccess
+            if (!ok) allDone = false
+        }
+        return allDone
+    }
+
+    private suspend fun uploadOne(item: PendingSightingEntity, uid: String) {
+        val photo = File(item.photoPath)
+        var current = item
+        if (current.uploadedPath == null) {
+            val path = "$uid/sighting_${item.createdAt}.jpg"
+            supabase.storage.from(PHOTO_BUCKET).upload(path, photo.readBytes()) { upsert = true }
+            current = current.copy(uploadedPath = path)
+            dao.update(current)
+        }
+        val sighting = supabase.from("sightings").insert(
+            NewSighting(
+                plantId = current.plantId,
+                latitude = current.latitude,
+                longitude = current.longitude,
+                locationName = current.district,
+                blurLocation = current.blurLocation,
+                imagePath = current.uploadedPath!!,
+                apiSpecies = current.apiSpecies,
+                apiConfidence = current.apiConfidence,
+            )
+        ) { select() }.decodeSingle<SightingRow>()
+
+        if (current.plantId != null && current.localName != null) {
+            supabase.from("name_variants").insert(
+                NewNameVariant(current.plantId, sighting.id, current.localName, current.district, current.sourcePerson, current.consentGiven)
+            )
+        }
+        if (current.claimText != null) {
+            supabase.from("community_claims").insert(
+                NewClaim(current.plantId, sighting.id, current.claimText, current.sourcePerson, current.consentGiven)
+            )
+        }
+        dao.delete(current)
+        photo.delete()
+    }
+
+    suspend fun mySightings(): Result<List<MySighting>> = runCatching {
+        val uid = supabase.auth.currentUserOrNull()?.id ?: return@runCatching emptyList()
+        val rows = supabase.from("sightings").select {
+            filter { eq("user_id", uid) }
+            order("created_at", Order.DESCENDING)
+        }.decodeList<SightingRow>()
+        val feedback = if (rows.isEmpty()) emptyMap() else supabase.from("expert_reviews").select {
+            filter { isIn("sighting_id", rows.map { it.id }) }
+            order("created_at", Order.DESCENDING)
+        }.decodeList<ReviewRow>().groupBy { it.sightingId }.mapValues { it.value.first().feedback }
+        val plants = library.plantsById()
+        rows.map { MySighting(it, it.plantId?.let(plants::get), feedback[it.id]) }
+    }
+
+    /** After a retake request: upload the new photo and put the sighting back in the queue. */
+    suspend fun resubmit(sightingId: Long, photo: File): Result<Unit> = runCatching {
+        val uid = supabase.auth.currentUserOrNull()?.id ?: error("Not signed in")
+        val path = "$uid/sighting_${sightingId}_retake_${System.currentTimeMillis()}.jpg"
+        supabase.storage.from(PHOTO_BUCKET).upload(path, photo.readBytes()) { upsert = true }
+        supabase.postgrest.rpc("resubmit_sighting", buildJsonObject {
+            put("p_sighting_id", sightingId)
+            put("p_image_path", path)
+        })
+    }
+
+    /** Short-lived link to a private sighting photo (owner, experts and admins only). */
+    suspend fun photoUrl(path: String): String? =
+        runCatching { supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 30.minutes) }.getOrNull()
+}

@@ -6,12 +6,16 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [PlantEntity::class, LookAlikeEntity::class, CitationEntity::class, PlantCitationEntity::class],
-    version = 1,
+    entities = [
+        PlantEntity::class, LookAlikeEntity::class, CitationEntity::class, PlantCitationEntity::class,
+        PendingSightingEntity::class,
+    ],
+    version = 2,
     exportSchema = false,
 )
 abstract class NunuLoDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
+    abstract fun pendingSightingDao(): PendingSightingDao
 
     companion object {
         fun create(context: Context): NunuLoDatabase =

@@ -41,5 +41,10 @@ The 5 plants currently in the library are **sample rows** (`is_sample = true`). 
 
 ## Iterations
 1. **Done:** consent, sign-in with roles from the database, offline library + search, plant profile with warnings, look-alikes and citations, camera/gallery + GPS, Plant.id, library matching and "not documented" result.
-2. Next: submitting sightings (with the offline queue), name variants and claims, expert queue and review, retake/reject with reasons, notifications, admin library editing.
-3. Later: map, badges and leaderboard screens, CSV/JSON export, polish.
+2. **Done:** log a sighting (saved on the phone, uploaded by WorkManager when online), local name variants and labelled claims with consent, My sightings with expert feedback and retake, notifications, expert review queue (sightings / local names / claims), admin library editing (plants + look-alikes) and role assignment.
+3. Next: map, badges and leaderboard screens, CSV/JSON export, polish.
+
+## Testing the roles
+New accounts are always citizens. To test the expert and admin screens, an existing admin changes the role
+in **Me → Admin → User roles**. The very first admin has to be set in the Supabase SQL editor:
+`update profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');`

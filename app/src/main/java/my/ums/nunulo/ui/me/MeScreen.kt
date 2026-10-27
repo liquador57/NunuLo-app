@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,7 +33,15 @@ fun MeScreen(
     onSync: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    onRefreshProfile: () -> Unit,
+    onMySightings: () -> Unit,
+    onNotifications: () -> Unit,
+    onExpertQueue: () -> Unit,
+    onAdmin: () -> Unit,
 ) {
+    // Points change when an expert reviews a sighting, so reload on every visit.
+    LaunchedEffect(Unit) { onRefreshProfile() }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -45,7 +54,14 @@ fun MeScreen(
                 LabelValue("Role", profile.role.replaceFirstChar { it.uppercase() })
                 LabelValue("Points", profile.reputationPoints.toString())
             }
-            Text("My sightings, badges and the leaderboard arrive in the next iteration.", color = NunuColors.TextSecondary, fontSize = 13.sp)
+            PrimaryButton("My sightings", onClick = onMySightings)
+            SecondaryButton("Notifications", onClick = onNotifications)
+            if (profile.role == "expert" || profile.role == "admin") {
+                SecondaryButton("Expert review queue", onClick = onExpertQueue)
+            }
+            if (profile.role == "admin") {
+                SecondaryButton("Admin: library and roles", onClick = onAdmin)
+            }
             SecondaryButton("Sign out", onClick = onSignOut)
         } else {
             Text("You are browsing as a guest.", color = NunuColors.TextSecondary)
