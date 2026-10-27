@@ -10,7 +10,7 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import my.ums.nunulo.data.remote.AUTH_REDIRECT
+import my.ums.nunulo.data.remote.AUTH_RESET_REDIRECT
 import my.ums.nunulo.data.remote.ProfileDto
 
 /**
@@ -44,7 +44,7 @@ class AuthRepository(private val supabase: SupabaseClient) {
 
     /** Emails a reset link that opens the app (nunulo://auth) on the "new password" screen. */
     suspend fun sendPasswordReset(email: String): Result<Unit> = runCatching {
-        supabase.auth.resetPasswordForEmail(email.trim(), redirectUrl = AUTH_REDIRECT)
+        supabase.auth.resetPasswordForEmail(email.trim(), redirectUrl = AUTH_RESET_REDIRECT)
     }
 
     suspend fun updatePassword(newPassword: String): Result<UserInfo> = runCatching {

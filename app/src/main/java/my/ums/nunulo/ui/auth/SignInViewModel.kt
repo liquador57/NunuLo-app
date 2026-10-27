@@ -71,7 +71,7 @@ class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
     private fun validate(): String? = when {
         isRegister && displayName.isBlank() -> "Enter your name."
         !email.contains('@') -> "Enter a valid email address."
-        password.length < 6 -> "Password must be at least 6 characters."
+        password.length < 8 -> "Password must be at least 8 characters."
         else -> null
     }
 

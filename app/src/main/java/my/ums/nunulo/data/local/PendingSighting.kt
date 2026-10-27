@@ -28,6 +28,8 @@ data class PendingSightingEntity(
     val createdAt: Long,
     /** Set once the photo is in storage, so a retry never uploads it twice. */
     val uploadedPath: String? = null,
+    /** Account that logged it, so it is never uploaded under someone else who signs in later. */
+    val ownerId: String? = null,
 )
 
 @Dao

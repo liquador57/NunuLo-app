@@ -94,6 +94,7 @@ class SightingRepository(
                 consentGiven = consentGiven,
                 claimText = claimText?.trim()?.takeIf { it.isNotEmpty() },
                 createdAt = System.currentTimeMillis(),
+                ownerId = supabase.auth.currentUserOrNull()?.id,
             )
         )
         SightingUploadWorker.enqueue(context)
@@ -106,7 +107,8 @@ class SightingRepository(
         supabase.auth.awaitInitialization()
         val uid = supabase.auth.currentUserOrNull()?.id ?: return false
         var allDone = true
-        for (item in queued) {
+        // Another account's queued sightings wait until that person signs in again.
+        for (item in queued.filter { it.ownerId == null || it.ownerId == uid }) {
             runCatching { uploadOne(item, uid) }.onFailure {
                 Log.e(TAG, "Sighting upload failed, will retry", it)
                 allDone = false

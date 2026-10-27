@@ -52,7 +52,7 @@ class LogSightingViewModel(
 ) : ViewModel() {
     var geo by mutableStateOf(draft.location)
         private set
-    var blurLocation by mutableStateOf(false)
+    var blurLocation by mutableStateOf(true)
     var localName by mutableStateOf(draft.plant?.localName.orEmpty())
     var district by mutableStateOf("")
     var sourcePerson by mutableStateOf("")

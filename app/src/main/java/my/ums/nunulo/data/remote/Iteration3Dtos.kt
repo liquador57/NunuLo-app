@@ -40,7 +40,8 @@ data class UserBadgeRow(
 
 @Serializable
 data class LeaderRow(
-    @SerialName("user_id") val userId: String,
+    /** Only filled in for your own row; other people's account ids are not shared. */
+    @SerialName("user_id") val userId: String? = null,
     @SerialName("display_name") val displayName: String,
     @SerialName("confirmed_sightings") val confirmed: Long,
     @SerialName("reputation_points") val points: Int,

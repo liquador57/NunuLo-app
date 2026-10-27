@@ -36,7 +36,7 @@ class ResetPasswordViewModel(private val auth: AuthRepository) : ViewModel() {
 
     fun save(onDone: () -> Unit) {
         error = when {
-            password.length < 6 -> "Password must be at least 6 characters."
+            password.length < 8 -> "Password must be at least 8 characters."
             password != confirm -> "The two passwords do not match."
             else -> null
         }

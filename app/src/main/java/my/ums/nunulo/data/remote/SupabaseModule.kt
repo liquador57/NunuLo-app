@@ -11,6 +11,8 @@ import my.ums.nunulo.BuildConfig
 
 /** Deep link that password-reset emails open (add it to Supabase Auth → URL Configuration). */
 const val AUTH_REDIRECT = "nunulo://auth"
+/** Password-reset links come back on their own path so the app knows to ask for a new password. */
+const val AUTH_RESET_REDIRECT = "nunulo://auth/reset"
 
 /** One shared Supabase client for auth, database, photo storage and Edge Functions. */
 fun createNunuLoSupabase(): SupabaseClient = createSupabaseClient(
@@ -20,7 +22,8 @@ fun createNunuLoSupabase(): SupabaseClient = createSupabaseClient(
     install(Auth) {
         scheme = "nunulo"
         host = "auth"
-        flowType = FlowType.IMPLICIT
+        // PKCE: a reset link is useless to any other app that also claims nunulo://
+        flowType = FlowType.PKCE
     }
     install(Postgrest)
     install(Storage)

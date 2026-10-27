@@ -19,22 +19,30 @@ Deno.serve(async (req) => {
   const quota = await supabase.rpc("use_identify_quota", { p_limit: DAILY_LIMIT });
   if (quota.error) return json({ error: quota.error.message }, 429);
 
+  // Records what Plant.id suggested (service role), so a sighting's confidence can be checked
+  // against it by the database instead of trusting the number the phone sends.
+  const record = async (suggestions: { name: string; probability: number }[]) => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const { data: last } = await admin.from("identify_requests").select("id")
+      .eq("user_id", user.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (last) await admin.from("identify_requests").update({ suggestions }).eq("id", last.id);
+  };
+
   let body: { image?: string; latitude?: number; longitude?: number };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
   if (!body.image || body.image.length > 8_000_000) return json({ error: "Missing or oversized image" }, 400);
 
   const apiKey = Deno.env.get("PLANT_ID_API_KEY") ?? "";
   if (!apiKey) {
-    return json({
-      demo: true,
-      remaining: quota.data,
-      is_plant: 0.99,
-      suggestions: [
-        { name: "Etlingera coccinea", probability: 0.92 },
-        { name: "Etlingera elatior", probability: 0.05 },
-        { name: "Dieffenbachia seguine", probability: 0.02 },
-      ],
-    });
+    const suggestions = [
+      { name: "Etlingera coccinea", probability: 0.92 },
+      { name: "Etlingera elatior", probability: 0.05 },
+      { name: "Dieffenbachia seguine", probability: 0.02 },
+    ];
+    await record(suggestions);
+    return json({ demo: true, remaining: quota.data, is_plant: 0.99, suggestions });
   }
 
   const res = await fetch("https://plant.id/api/v3/identification", {
@@ -57,5 +65,6 @@ Deno.serve(async (req) => {
   const suggestions = (data?.result?.classification?.suggestions ?? [])
     .slice(0, 5)
     .map((s: { name: string; probability: number }) => ({ name: s.name, probability: s.probability }));
+  await record(suggestions);
   return json({ demo: false, remaining: quota.data, is_plant: data?.result?.is_plant?.probability ?? null, suggestions });
 });

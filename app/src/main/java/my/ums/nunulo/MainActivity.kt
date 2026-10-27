@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     private fun handleAuthLink(intent: Intent?) {
         val data = intent?.data ?: return
         if (data.scheme != "nunulo") return
-        val isRecovery = data.fragment.orEmpty().contains("type=recovery")
+        val isRecovery = data.path == "/reset" || data.fragment.orEmpty().contains("type=recovery")
         container.supabase.handleDeeplinks(intent) {
             if (isRecovery) container.passwordRecovery.value = true
         }
