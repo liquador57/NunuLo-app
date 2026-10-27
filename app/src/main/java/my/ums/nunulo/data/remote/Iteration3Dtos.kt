@@ -73,3 +73,13 @@ data class NewPlantCitation(
     @SerialName("citation_id") val citationId: Long,
     val page: String?,
 )
+
+/** Plant.id credit balance, read by the admin-only `plant-id-usage` function. */
+@Serializable
+data class PlantIdUsage(
+    val configured: Boolean = false,
+    val remaining: Int? = null,
+    val used: Int? = null,
+    val limit: Int? = null,
+    @SerialName("can_use") val canUse: Boolean? = null,
+)

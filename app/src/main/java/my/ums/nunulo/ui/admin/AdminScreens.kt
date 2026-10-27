@@ -68,8 +68,30 @@ class AdminViewModel(
         private set
     var message by mutableStateOf<String?>(null)
         private set
+    var credits by mutableStateOf("Checking Plant.id credits…")
+        private set
 
     fun load() {
+        viewModelScope.launch {
+            credits = admin.plantIdUsage().fold(
+                onSuccess = { u ->
+                    when {
+                        !u.configured -> "No Plant.id key set; identification runs in demo mode."
+                        u.remaining == null -> "Plant.id key is set, but it did not report a balance."
+                        else -> "${u.remaining} credits left" + (u.limit?.let { " of $it" } ?: "") +
+                            (u.used?.let { " · $it used" } ?: "") + (if (u.canUse == false) " · key is blocked" else "")
+                    }
+                },
+                onFailure = { e ->
+                    val msg = e.message.orEmpty()
+                    when {
+                        "Admins only" in msg -> "Only admins can see Plant.id credits."
+                        "Plant.id error" in msg -> "Plant.id did not answer the balance check. Try again later."
+                        else -> "Could not check Plant.id credits. Check your connection."
+                    }
+                },
+            )
+        }
         viewModelScope.launch {
             library.refresh()
             plants = library.plantsById().values.sortedBy { it.localName }
@@ -130,6 +152,12 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AdminTab.entries.forEach { t -> FilterChip(vm.tab == t, { vm.tab = t }, label = { Text(t.label) }) }
+            }
+        }
+        item {
+            SectionCard {
+                Text("Plant.id credits", fontWeight = FontWeight.SemiBold)
+                Text(vm.credits, color = NunuColors.TextSecondary, fontSize = 13.sp)
             }
         }
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }

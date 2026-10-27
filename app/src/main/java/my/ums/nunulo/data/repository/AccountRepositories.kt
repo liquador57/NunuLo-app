@@ -1,6 +1,8 @@
 package my.ums.nunulo.data.repository
 
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.functions.functions
+import io.ktor.client.call.body
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
@@ -13,6 +15,7 @@ import my.ums.nunulo.data.remote.NewCitation
 import my.ums.nunulo.data.remote.NewLookAlike
 import my.ums.nunulo.data.remote.NewPlantCitation
 import my.ums.nunulo.data.remote.PlantCitationDto
+import my.ums.nunulo.data.remote.PlantIdUsage
 import my.ums.nunulo.data.remote.NotificationRow
 import my.ums.nunulo.data.remote.PlantUpsert
 import my.ums.nunulo.data.remote.ProfileDto
@@ -67,6 +70,12 @@ class AdminRepository(private val supabase: SupabaseClient) {
     /** Confirmed sightings for researchers; blurred points stay blurred in the export. */
     suspend fun exportConfirmed(): Result<List<ExportRow>> = runCatching {
         supabase.postgrest.rpc("export_confirmed_sightings").decodeList<ExportRow>()
+    }
+
+    /** Plant.id credits left on the project's key (the key itself never leaves the server). */
+    suspend fun plantIdUsage(): Result<PlantIdUsage> = runCatching {
+        val body = supabase.functions.invoke("plant-id-usage").body<String>()
+        kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<PlantIdUsage>(body)
     }
 
     suspend fun users(): Result<List<ProfileDto>> = runCatching {
