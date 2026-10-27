@@ -31,7 +31,10 @@ abstract class LibraryDao {
     @Query("SELECT COUNT(*) FROM plants")
     abstract fun observeCount(): Flow<Int>
 
-    @Query("SELECT * FROM plants WHERE lower(scientificName) = lower(:name) LIMIT 1")
+    @Query(
+        "SELECT * FROM plants WHERE lower(scientificName) = lower(:name) " +
+            "OR ',' || replace(lower(ifnull(synonyms, '')), ', ', ',') || ',' LIKE '%,' || lower(:name) || ',%' LIMIT 1"
+    )
     abstract suspend fun findByScientificName(name: String): PlantEntity?
 
     @Query("SELECT * FROM look_alikes WHERE plantId = :plantId")

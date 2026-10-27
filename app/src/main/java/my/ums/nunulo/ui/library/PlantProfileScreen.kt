@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -52,15 +53,17 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit) {
             return@Column
         }
 
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxWidth().height(160.dp).background(NunuColors.PrimarySoft, RoundedCornerShape(16.dp)),
-        ) {
-            if (plant.imageUrl != null) {
-                AsyncImage(plant.imageUrl, contentDescription = plant.localName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).background(NunuColors.PrimarySoft),
+            ) {
                 Icon(Icons.Filled.Eco, null, tint = NunuColors.Primary, modifier = Modifier.size(40.dp))
+                if (plant.imageUrl != null) {
+                    AsyncImage(plant.imageUrl, contentDescription = plant.localName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
             }
+            plant.imageCredit?.let { Text("Photo: $it", color = NunuColors.TextSecondary, fontSize = 11.sp) }
         }
 
         Column {

@@ -18,6 +18,8 @@ data class PlantDto(
     @SerialName("illness_treated") val illnessTreated: String? = null,
     val warnings: String? = null,
     @SerialName("primary_image_url") val primaryImageUrl: String? = null,
+    @SerialName("image_credit") val imageCredit: String? = null,
+    val synonyms: String? = null,
     @SerialName("is_sensitive") val isSensitive: Boolean = false,
     @SerialName("is_sample") val isSample: Boolean = false,
 )

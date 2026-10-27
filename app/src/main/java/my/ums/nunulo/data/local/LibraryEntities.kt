@@ -19,6 +19,10 @@ data class PlantEntity(
     val illnessTreated: String?,
     val warnings: String?,
     val imageUrl: String?,
+    /** Photo author, licence and source page (shown under the photo). */
+    val imageCredit: String?,
+    /** Other scientific names for this species, comma-separated (newer or older names Plant.id may return). */
+    val synonyms: String?,
     val isSensitive: Boolean,
     val isSample: Boolean,
 )

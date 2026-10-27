@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,7 +48,9 @@ import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 
@@ -108,10 +113,13 @@ fun MapScreen(vm: MapViewModel, onOpenPlant: (Long) -> Unit) {
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp).clipToBounds()) {
-            OsmMap(vm.visible, onSelect = { vm.selected = it })
+            OsmMap(vm.visible, onSelect = { vm.selected = it }, onTapEmpty = { vm.selected = null })
             vm.selected?.let { s ->
                 SectionCard(Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
-                    Text(s.localName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(s.localName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { vm.selected = null }) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+                    }
                     Text(
                         listOfNotNull(s.locationName, "confirmed ${s.confirmedAt.take(10)}").joinToString(" · "),
                         color = NunuColors.TextSecondary, fontSize = 13.sp,
@@ -132,7 +140,7 @@ fun MapScreen(vm: MapViewModel, onOpenPlant: (Long) -> Unit) {
 }
 
 @Composable
-private fun OsmMap(sightings: List<PublicSighting>, onSelect: (PublicSighting) -> Unit) {
+private fun OsmMap(sightings: List<PublicSighting>, onSelect: (PublicSighting) -> Unit, onTapEmpty: () -> Unit) {
     val context = LocalContext.current
     val mapView = remember {
         MapView(context).apply {
@@ -159,6 +167,11 @@ private fun OsmMap(sightings: List<PublicSighting>, onSelect: (PublicSighting) -
 
     AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize().clipToBounds(), update = { map ->
         map.overlays.clear()
+        // Added first so markers and circles (drawn on top) get taps before the empty map does.
+        map.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean { onTapEmpty(); return true }
+            override fun longPressHelper(p: GeoPoint?): Boolean = false
+        }))
         sightings.forEach { s ->
             val point = GeoPoint(s.latitude, s.longitude)
             if (s.isBlurred) {

@@ -4,4 +4,12 @@
         <item name="android:statusBarColor">#F6F7F4</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
+
+    <!-- Shown while the app starts (androidx core-splashscreen), then switches to Theme.NunuLo. -->
+    <style name="Theme.NunuLo.Starting" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/nunulo_page</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/nunulo_primary</item>
+        <item name="postSplashScreenTheme">@style/Theme.NunuLo</item>
+    </style>
 </resources>

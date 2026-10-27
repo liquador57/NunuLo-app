@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
@@ -127,12 +128,17 @@ fun StatusChip(status: String) {
 }
 
 @Composable
-fun LeafThumb(size: Int = 48) {
+fun LeafThumb(size: Int = 48, imageUrl: String? = null) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size.dp).background(NunuColors.PrimarySoft, RoundedCornerShape(12.dp)),
+        modifier = Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(NunuColors.PrimarySoft),
     ) {
         Icon(Icons.Filled.Eco, contentDescription = null, tint = NunuColors.Primary, modifier = Modifier.size((size / 2).dp))
+        // The leaf stays underneath as a placeholder while the photo loads (or when offline and not cached).
+        if (imageUrl != null) {
+            coil3.compose.AsyncImage(imageUrl, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+        }
     }
 }
 
@@ -148,7 +154,7 @@ fun IconCircle(icon: ImageVector, background: Color, tint: Color, size: Int = 56
 
 /** List row for a plant: local name, scientific name (italic) and a short meta line. */
 @Composable
-fun PlantRow(title: String, scientificName: String, meta: String?, onClick: (() -> Unit)?) {
+fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: String? = null, onClick: (() -> Unit)?) {
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
@@ -162,7 +168,7 @@ fun PlantRow(title: String, scientificName: String, meta: String?, onClick: (() 
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            LeafThumb()
+            LeafThumb(imageUrl = imageUrl)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Text(scientificName, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = NunuColors.TextSecondary)

@@ -40,9 +40,19 @@ Deno.serve(async (req) => {
   const res = await fetch("https://plant.id/api/v3/identification", {
     method: "POST",
     headers: { "Api-Key": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ images: [body.image], latitude: body.latitude, longitude: body.longitude, similar_images: false }),
+    // Location is optional; only send it when the phone had a GPS fix (Plant.id rejects null coordinates).
+    body: JSON.stringify({
+      images: [body.image],
+      ...(typeof body.latitude === "number" && typeof body.longitude === "number"
+        ? { latitude: body.latitude, longitude: body.longitude }
+        : {}),
+    }),
   });
-  if (!res.ok) return json({ error: `Plant.id error ${res.status}` }, 502);
+  if (!res.ok) {
+    // Logged server-side only (never the key): helps tell a bad key (401) from no credits (402/429) or a bad image (400).
+    console.error(`Plant.id error ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    return json({ error: `Plant.id error ${res.status}` }, 502);
+  }
   const data = await res.json();
   const suggestions = (data?.result?.classification?.suggestions ?? [])
     .slice(0, 5)

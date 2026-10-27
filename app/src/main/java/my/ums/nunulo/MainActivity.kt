@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.github.jan.supabase.auth.handleDeeplinks
 import my.ums.nunulo.ui.NunuLoNavHost
 import my.ums.nunulo.ui.theme.NunuLoTheme
@@ -12,6 +13,7 @@ class MainActivity : ComponentActivity() {
     private val container get() = (application as NunuLoApp).container
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         handleAuthLink(intent)
         setContent {

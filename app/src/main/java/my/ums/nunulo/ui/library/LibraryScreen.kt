@@ -67,6 +67,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
                 title = p.localName,
                 scientificName = p.scientificName,
                 meta = listOfNotNull(p.family, if (p.isSample) "Sample entry" else "Cited").joinToString(" · "),
+                imageUrl = p.imageUrl,
                 onClick = { onOpenPlant(p.id) },
             )
         }

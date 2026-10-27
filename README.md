@@ -21,6 +21,11 @@ Final Year Project, Universiti Malaysia Sabah.
 4. Password reset: in Supabase → Authentication → URL Configuration, add `nunulo://auth` to the redirect URLs.
    Reset emails to real users also need custom SMTP (the built-in sender only mails project team members).
 5. Run on a phone or an emulator with at least 4 GB RAM.
+6. Release build: `./gradlew assembleRelease` signs with `keystore/nunulo-release.jks` using `keystore.properties`
+   (both kept out of Git). Back them up somewhere safe: without them the app can't be updated.
+
+Plant photos are hot-linked from Wikimedia Commons; each plant stores its author, licence and source page in
+`image_credit`, shown under the photo. `synonyms` lists other scientific names so Plant.id results still match.
 
 ## Project layout
 ```

@@ -10,3 +10,7 @@
 .cxx
 .kotlin/
 test-accounts.local.txt
+
+# Release signing (keep a backup of these two outside Git; losing them means the app can't be updated)
+/keystore/
+keystore.properties

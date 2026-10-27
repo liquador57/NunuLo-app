@@ -28,9 +28,12 @@ class LibraryRepository(
     fun citations(plantId: Long): Flow<List<PlantCitation>> = dao.observeCitations(plantId)
     val plantCount: Flow<Int> = dao.observeCount()
 
-    /** Matches a Plant.id species name to a cited library entry (exact species only). */
-    suspend fun findMatch(scientificName: String): PlantEntity? =
-        dao.findByScientificName(scientificName.trim())
+    /** Matches a Plant.id species name to a cited library entry (exact species or a listed synonym). */
+    suspend fun findMatch(scientificName: String): PlantEntity? {
+        // Hybrid names may come back as "Hibiscus × rosa-sinensis".
+        val name = scientificName.replace("×", " ").replace(Regex("\\s+"), " ").trim()
+        return dao.findByScientificName(name)
+    }
 
     /** All library plants keyed by id, for showing names next to sightings. */
     suspend fun plantsById(): Map<Long, PlantEntity> = dao.allPlants().associateBy { it.id }
@@ -47,7 +50,7 @@ class LibraryRepository(
                     commonName = it.commonName, family = it.family, category = it.category,
                     partUsed = it.partUsed, preparation = it.preparation,
                     illnessTreated = it.illnessTreated, warnings = it.warnings,
-                    imageUrl = it.primaryImageUrl, isSensitive = it.isSensitive, isSample = it.isSample,
+                    imageUrl = it.primaryImageUrl, imageCredit = it.imageCredit, synonyms = it.synonyms, isSensitive = it.isSensitive, isSample = it.isSample,
                 )
             },
             lookAlikes = lookAlikes.map { LookAlikeEntity(it.id, it.plantId, it.name, it.isToxic, it.feature) },
