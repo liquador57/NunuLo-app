@@ -1,5 +1,6 @@
 package my.ums.nunulo.data.repository
 
+import kotlinx.coroutines.sync.withLock
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -41,7 +42,19 @@ private data class SearchUpload(
  * Personal Workspace: bookmarks with field notes, and search history. Room is the phone's copy, so it all
  * works offline; [sync] exchanges changes with Supabase when signed in and online.
  */
-class WorkspaceRepository(private val dao: WorkspaceDao, private val supabase: SupabaseClient) {
+class WorkspaceRepository(
+    context: android.content.Context,
+    private val dao: WorkspaceDao,
+    private val supabase: SupabaseClient,
+) {
+    /** One sync (or wipe) at a time. */
+    private val lock = kotlinx.coroutines.sync.Mutex()
+    private val prefs = context.getSharedPreferences("workspace", android.content.Context.MODE_PRIVATE)
+
+    /** The account whose bookmarks and searches are on this phone (null: none yet). */
+    private var owner: String?
+        get() = prefs.getString("owner", null)
+        set(value) { prefs.edit().putString("owner", value).apply() }
 
     val saved: Flow<List<SavedPlant>> = dao.observeSaved().map { rows -> rows.map { SavedPlant(it.plant, it.savedNote) } }
     fun isSaved(plantId: Long): Flow<Boolean> = dao.observeIsSaved(plantId)
@@ -72,7 +85,9 @@ class WorkspaceRepository(private val dao: WorkspaceDao, private val supabase: S
         val q = query.trim().take(100)
         if (q.length < 2) return
         if (dao.latestSearch()?.query.equals(q, ignoreCase = true)) return
-        dao.insertSearch(SearchEntity(query = q, createdAt = System.currentTimeMillis(), uploaded = false))
+        // A guest's searches stay on the phone: mark them as already handled so no account uploads them later.
+        val guest = supabase.auth.currentUserOrNull() == null
+        dao.insertSearch(SearchEntity(query = q, createdAt = System.currentTimeMillis(), uploaded = guest))
     }
 
     suspend fun clearSearches() {
@@ -85,22 +100,37 @@ class WorkspaceRepository(private val dao: WorkspaceDao, private val supabase: S
     suspend fun sync(): Result<Unit> = runCatching {
         supabase.auth.awaitInitialization()
         val uid = supabase.auth.currentUserOrNull()?.id ?: return@runCatching
+        lock.withLock { syncLocked(uid) }
+    }
+
+    private suspend fun syncLocked(uid: String) {
+        // Another account's leftovers (e.g. after a session expired) are never uploaded into this one.
+        if (!workspaceBelongsTo(owner, uid)) dao.wipe()
+        owner = uid
+        val snapshot = dao.allSaved()
         val remote = supabase.from("saved_items").select().decodeList<SavedItemDto>()
             .map { RemoteSaved(it.id, it.plantId, it.note, millis(it.updatedAt)) }
-        val merge = mergeSaved(dao.allSaved(), remote)
+        val merge = mergeSaved(snapshot, remote)
         if (merge.toDeleteRemote.isNotEmpty()) {
             supabase.from("saved_items").delete { filter { isIn("id", merge.toDeleteRemote) } }
         }
-        val uploaded = merge.toUpload.associate { item ->
-            val row = supabase.from("saved_items").upsert(
-                SavedItemUpsert(uid, item.plantId, item.note, Instant.ofEpochMilli(item.updatedAt).toString()),
-            ) {
-                onConflict = "user_id,plant_id"
-                select()
-            }.decodeSingle<SavedItemDto>()
-            item.plantId to row.id
+        val uploaded = mutableMapOf<Long, Long>()
+        val gone = mutableSetOf<Long>()
+        for (item in merge.toUpload) {
+            runCatching {
+                supabase.from("saved_items").upsert(
+                    SavedItemUpsert(uid, item.plantId, item.note, Instant.ofEpochMilli(item.updatedAt).toString()),
+                ) {
+                    onConflict = "user_id,plant_id"
+                    select()
+                }.decodeSingle<SavedItemDto>()
+            }.onSuccess { uploaded[item.plantId] = it.id }
+                .onFailure { e ->
+                    // The plant was deleted from the library: drop the bookmark instead of retrying forever.
+                    if (isMissingPlantError(e.message)) gone += item.plantId else throw e
+                }
         }
-        dao.replaceSaved(merge.keep.map { k ->
+        dao.finishSync(snapshot, merge.keep.filter { it.plantId !in gone }.map { k ->
             uploaded[k.plantId]?.let { id -> k.copy(remoteId = id, pending = false) } ?: k
         })
 
@@ -116,7 +146,18 @@ class WorkspaceRepository(private val dao: WorkspaceDao, private val supabase: S
     /** On sign-out: try one last upload, then remove this account's workspace from the phone. */
     suspend fun signOutCleanup() {
         runCatching { sync() }
+        wipe()
+    }
+
+    /** Removes the account's workspace from the phone (sign-out, account deletion, expired session). */
+    suspend fun wipe() = lock.withLock {
         dao.wipe()
+        owner = null
+    }
+
+    /** After the session ends some other way: clear an account's data, but keep a guest's own searches. */
+    suspend fun wipeIfAccountData() {
+        if (owner != null) wipe()
     }
 
     private fun millis(iso: String): Long = OffsetDateTime.parse(iso).toInstant().toEpochMilli()

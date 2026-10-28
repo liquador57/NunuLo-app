@@ -72,6 +72,14 @@ abstract class WorkspaceDao {
         insertSaved(items)
     }
 
+    /** Writes a sync result, keeping any change the user made while the sync was running (one transaction). */
+    @Transaction
+    open suspend fun finishSync(snapshot: List<SavedItemEntity>, merged: List<SavedItemEntity>) {
+        val result = my.ums.nunulo.data.repository.keepLocalChangesMadeDuringSync(snapshot, allSaved(), merged)
+        clearSaved()
+        insertSaved(result)
+    }
+
     @Insert abstract suspend fun insertSearch(item: SearchEntity)
 
     @Query("SELECT * FROM search_history ORDER BY createdAt DESC LIMIT 1")

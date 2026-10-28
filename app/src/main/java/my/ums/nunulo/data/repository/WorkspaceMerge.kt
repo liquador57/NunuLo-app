@@ -42,3 +42,29 @@ fun mergeSaved(local: List<SavedItemEntity>, remote: List<RemoteSaved>): MergeRe
     }
     return MergeResult(keep, upload, deleteRemote)
 }
+
+/**
+ * Final step of a sync: the merge was computed from [snapshot], but the user may have changed bookmarks while the
+ * network calls ran. Rows that changed since the snapshot keep their current (newer) local value; the rest take
+ * the merge result.
+ */
+fun keepLocalChangesMadeDuringSync(
+    snapshot: List<SavedItemEntity>,
+    current: List<SavedItemEntity>,
+    merged: List<SavedItemEntity>,
+): List<SavedItemEntity> {
+    val before = snapshot.associateBy { it.plantId }
+    val now = current.associateBy { it.plantId }
+    val changed = now.values.filter { before[it.plantId] != it }
+    val changedIds = changed.map { it.plantId }.toSet()
+    // Rows removed locally during the sync stay removed.
+    val removedIds = before.keys - now.keys
+    return changed + merged.filter { it.plantId !in changedIds && it.plantId !in removedIds }
+}
+
+/** True when an upload failed because the plant no longer exists on the server (foreign key, code 23503). */
+fun isMissingPlantError(message: String?): Boolean =
+    message != null && ("23503" in message || "foreign key" in message.lowercase())
+
+/** The workspace on this phone belongs to [stored]; null means nobody has used it yet. */
+fun workspaceBelongsTo(stored: String?, current: String): Boolean = stored == null || stored == current

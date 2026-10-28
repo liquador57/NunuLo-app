@@ -1,5 +1,6 @@
 package my.ums.nunulo.data.repository
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.util.Log
 import io.github.jan.supabase.SupabaseClient
@@ -31,6 +32,9 @@ import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
 const val PHOTO_BUCKET = "sighting-photos"
+
+/** Uploading and discarding queued sightings never run at the same time. */
+private val uploadLock = kotlinx.coroutines.sync.Mutex()
 private const val TAG = "NunuLo"
 
 /** What the user filled in on the "Log a sighting" screen. */
@@ -101,7 +105,9 @@ class SightingRepository(
     }
 
     /** Uploads every queued sighting. Returns false if any is left for a later retry. */
-    suspend fun uploadPending(): Boolean {
+    suspend fun uploadPending(): Boolean = uploadLock.withLock { uploadPendingLocked() }
+
+    private suspend fun uploadPendingLocked(): Boolean {
         val queued = dao.all()
         if (queued.isEmpty()) return true
         supabase.auth.awaitInitialization()
@@ -220,14 +226,18 @@ class SightingRepository(
         clearCache()
     }
 
-    /** Removes a sighting that is still waiting on the phone (nothing was sent to the server). */
-    suspend fun discardPending(localId: Long): Result<Unit> = runCatching {
-        val item = dao.byId(localId) ?: return@runCatching
-        dao.delete(item)
-        withContext(Dispatchers.IO) { File(item.photoPath).delete() }
-        // If the photo was already uploaded, remove it too.
-        item.uploadedPath?.let { p -> runCatching { supabase.storage.from(PHOTO_BUCKET).delete(p) } }
-        Unit
+    /**
+     * Removes a sighting that is still waiting on the phone. Returns false if it has already started uploading
+     * (or has finished): then it may exist on the server, so it must be withdrawn from the list instead.
+     */
+    suspend fun discardPending(localId: Long): Result<Boolean> = runCatching {
+        uploadLock.withLock {
+            val item = dao.byId(localId) ?: return@withLock false
+            if (!canDiscard(item)) return@withLock false
+            dao.delete(item)
+            withContext(Dispatchers.IO) { File(item.photoPath).delete() }
+            true
+        }
     }
 
     /** Short-lived link to a private sighting photo (owner, experts and admins only). */

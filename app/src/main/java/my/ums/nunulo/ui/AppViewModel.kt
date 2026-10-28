@@ -78,8 +78,11 @@ class AppViewModel(
                         workspace.sync()
                         refreshBadges()
                     }
-                    is SessionStatus.NotAuthenticated ->
+                    is SessionStatus.NotAuthenticated -> {
                         _session.value = SessionUi(loading = false, signedIn = false)
+                        // Expired or revoked session: the old account's bookmarks must not stay on the phone.
+                        workspace.wipeIfAccountData()
+                    }
                     else -> Unit
                 }
             }
@@ -124,6 +127,10 @@ class AppViewModel(
     }
 
     fun deleteAccount(onResult: (Boolean) -> Unit) {
-        viewModelScope.launch { onResult(auth.deleteAccount().isSuccess) }
+        viewModelScope.launch {
+            val ok = auth.deleteAccount().isSuccess
+            if (ok) workspace.wipe()
+            onResult(ok)
+        }
     }
 }

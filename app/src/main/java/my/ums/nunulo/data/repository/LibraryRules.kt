@@ -9,3 +9,6 @@ fun normalizeSpeciesName(raw: String): String =
 /** Splits a comma-separated field into trimmed, non-blank, distinct (ignoring case) items, keeping order. */
 fun parseList(csv: String?): List<String> =
     csv.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+
+/** A queued sighting can be discarded on the phone only before its photo starts uploading. */
+fun canDiscard(item: my.ums.nunulo.data.local.PendingSightingEntity): Boolean = item.uploadedPath == null

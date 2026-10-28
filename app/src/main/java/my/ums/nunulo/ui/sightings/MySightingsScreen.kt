@@ -61,7 +61,11 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
     fun discard(localId: Long) {
         viewModelScope.launch {
             repo.discardPending(localId)
-                .onSuccess { message = "Queued sighting discarded." }
+                .onSuccess { discarded ->
+                    message = if (discarded) "Queued sighting discarded."
+                    else "It has already started uploading. Once it appears in your list you can withdraw it."
+                    if (!discarded) load()
+                }
                 .onFailure { message = "Could not discard it." }
         }
     }
