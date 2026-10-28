@@ -10,14 +10,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         PlantEntity::class, LookAlikeEntity::class, CitationEntity::class, PlantCitationEntity::class,
-        PendingSightingEntity::class,
+        PendingSightingEntity::class, SavedItemEntity::class, SearchEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class NunuLoDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
     abstract fun pendingSightingDao(): PendingSightingDao
+    abstract fun workspaceDao(): WorkspaceDao
 
     companion object {
         fun create(context: Context): NunuLoDatabase =
@@ -26,6 +27,18 @@ abstract class NunuLoDatabase : RoomDatabase() {
                 .addMigrations(object : Migration(4, 5) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE pending_sightings ADD COLUMN ownerId TEXT")
+                    }
+                }, object : Migration(5, 6) {
+                    // Personal Workspace tables; queued sightings are kept.
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            "CREATE TABLE IF NOT EXISTS saved_items (plantId INTEGER NOT NULL, remoteId INTEGER, note TEXT, " +
+                                "updatedAt INTEGER NOT NULL, pending INTEGER NOT NULL, deleted INTEGER NOT NULL, PRIMARY KEY(plantId))"
+                        )
+                        db.execSQL(
+                            "CREATE TABLE IF NOT EXISTS search_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                                "query TEXT NOT NULL, createdAt INTEGER NOT NULL, uploaded INTEGER NOT NULL)"
+                        )
                     }
                 })
                 .fallbackToDestructiveMigration(dropAllTables = true)
