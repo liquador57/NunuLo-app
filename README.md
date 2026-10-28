@@ -7,7 +7,9 @@ Final Year Project, Universiti Malaysia Sabah.
 - Kotlin, Jetpack Compose, MVVM (Android Studio, AGP 9.1, Gradle 9.3)
 - Room (SQLite): offline copy of the verified library
 - Supabase: Auth, Postgres database (with row-level security), photo storage
-- Supabase Edge Functions: `identify` (calls Plant.id v3 with a server-side key, 20/day per user) and `delete-account`
+- Supabase Edge Functions: `identify` (calls Plant.id v3 with a server-side key, 20/day per user), `delete-account`,
+  `plant-id-usage` (admin credit balance) and `send-push` (push notifications)
+- Firebase Cloud Messaging: push notifications only (Supabase stays the backend)
 - osmdroid (OpenStreetMap): sightings map, no API key needed
 - Google Play Services Location: GPS for sightings
 
@@ -21,7 +23,11 @@ Final Year Project, Universiti Malaysia Sabah.
 4. Password reset: in Supabase → Authentication → URL Configuration, add `nunulo://auth` to the redirect URLs.
    Reset emails to real users also need custom SMTP (the built-in sender only mails project team members).
 5. Run on a phone or an emulator with at least 4 GB RAM.
-6. Release build: `./gradlew assembleRelease` signs with `keystore/nunulo-release.jks` using `keystore.properties`
+6. Push notifications (optional; the app builds and runs without them):
+   create a Firebase project, add an Android app with package `my.ums.nunulo`, put its `google-services.json` in
+   `app/` (kept out of Git), then in Firebase → Project settings → Service accounts generate a private key and paste
+   the whole JSON into Supabase → Edge Functions → Secrets as `FCM_SERVICE_ACCOUNT`.
+7. Release build: `./gradlew assembleRelease` signs with `keystore/nunulo-release.jks` using `keystore.properties`
    (both kept out of Git). Back them up somewhere safe: without them the app can't be updated.
 
 Plant photos are hot-linked from Wikimedia Commons; each plant stores its author, licence and source page in
@@ -44,19 +50,29 @@ supabase/migrations/       SQL applied in Iteration 3
 - Library tables: `verified_plants`, `source_citations`, `plant_citations`, `look_alikes` (public read, admin write)
 - Community: `sightings`, `name_variants`, `community_claims`, `expert_reviews`
 - Gamification: `profiles.reputation_points`, `reputation_logs`, `gamification_badges`, `user_badges`
-- Workspace: `saved_items`, `search_history`, `notifications`
+- Workspace: `saved_items` (bookmarks + field notes), `search_history`, `notifications`, `device_tokens` (push)
 - Server functions: `review_sighting`, `resubmit_sighting`, `review_name_variant`, `label_claim`, `set_user_role`,
   `public_sightings` (blurred map data; sensitive species left out), `export_confirmed_sightings` (admin), `leaderboard`,
-  `my_progress`, `use_identify_quota`
+  `my_progress`, `use_identify_quota`, `delete_plant`, `delete_citation`, `withdraw_sighting`, `public_name_variants`
+  (approved local names; the person who shared one only with consent), `admin_analytics`, `register_device_token`
 - Storage buckets: `sighting-photos` (private, per-user folders), `plant-images` (public)
 - Points rules live in the database: +10 when a sighting is submitted (max 10 per day), +50 when an expert confirms it.
 
-The 5 plants currently in the library are **sample rows** (`is_sample = true`). Replace them with cited entries.
+The library has 24 cited plants (none marked sample). Each has `ailment_tags` for the library's "Used for" filter.
 
 ## Iterations
 1. **Done:** consent, sign-in with roles from the database, offline library + search, plant profile with warnings, look-alikes and citations, camera/gallery + GPS, Plant.id, library matching and "not documented" result.
 2. **Done:** log a sighting (saved on the phone, uploaded by WorkManager when online), local name variants and labelled claims with consent, My sightings with expert feedback and retake, notifications, expert review queue (sightings / local names / claims), admin library editing (plants + look-alikes) and role assignment.
-3. Next: map, badges and leaderboard screens, CSV/JSON export, polish.
+3. **Done:** server-side identify, sightings map, badges and leaderboard, CSV/JSON export, plant photos, release build.
+4. **Done (v1.1.0):** full CRUD (delete plants/sources, edit and delete look-alikes, citation pages, withdraw sightings,
+   edit display name, delete notifications), Personal Workspace (bookmarks with field notes, search history, offline
+   with sync), library filters (type, part used, ailment) and approved local names, admin analytics (review turnaround,
+   AI-vs-expert agreement), expert alerts and FCM push, unread badges.
+
+## Tests
+- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (name matching, filters, bookmark sync rules, validation, analytics).
+- Security tests: run `supabase/tests/pentest.sql` in the Supabase SQL editor.
+- Functional test cases and results: `docs/test-cases.md`.
 
 ## Testing the roles
 New accounts are always citizens. To test the expert and admin screens, an existing admin changes the role

@@ -1,7 +1,7 @@
 # NunuLo: feature catalogue
 
 *Written from the source code and the live Supabase project (`zxqdmlgxrdqzgdhcjcsx`) on 27 October 2026,
-app version 1.0.0 (minSdk 26, targetSdk 36). It describes what the code does now, not what is planned.*
+app version 1.1.0 (minSdk 26, targetSdk 36). It describes what the code does now, not what is planned.*
 
 ## Overview
 
@@ -130,34 +130,45 @@ library) and `pending_sightings` (the upload queue); SharedPreferences for conse
 
 ---
 
+## New in version 1.1.0 (Iteration 4)
+
+| Feature | Who | Screen | Backend | Offline |
+|---|---|---|---|---|
+| Plant form: photo URL, photo credit, other scientific names, ailment groups, page number per source | Admin | `PlantEditScreen` | `verified_plants`, `plant_citations.page` | Needs internet |
+| Edit and delete look-alikes | Admin | `PlantEditScreen` | `look_alikes` (admin RLS) | Needs internet |
+| Delete a plant (refused if it has sightings, claims or reviews) | Admin | `PlantEditScreen` | RPC `delete_plant` | Needs internet |
+| Sources tab: edit and delete citations (refused if a real plant would have no source) | Admin | `AdminSourcesTab` | RPC `delete_citation` | Needs internet |
+| Analytics tab: queue, review turnaround, AI-vs-expert agreement, districts, reviews per expert, library health | Admin | `AdminAnalyticsTab` | RPC `admin_analytics` | Needs internet |
+| Withdraw a pending sighting (takes back the +10 points, deletes the photo) | Citizen | `MySightingsScreen` | RPC `withdraw_sighting` | Needs internet |
+| Discard a sighting still waiting to upload | Citizen | `MySightingsScreen` | Room `pending_sightings` | Works offline |
+| Edit display name | Signed in | `MeScreen` | `profiles.display_name` | Needs internet |
+| Delete one notification / clear all | Signed in | `NotificationsScreen` | `notifications` (owner DELETE policy) | Needs internet |
+| Bookmarks with field notes ("Saved plants") | Signed in | `PlantProfileScreen`, `SavedScreen` | Room `saved_items` ↔ `saved_items` (latest edit wins) | Works offline, syncs later |
+| Recent searches | Everyone | `LibraryScreen` | Room `search_history`, uploaded when signed in | Works offline |
+| Library filters: type, part used, used for (ailment group) | Everyone | `LibraryScreen` | `verified_plants.ailment_tags` | Works offline |
+| Approved local names on the plant profile (person shown only with consent) | Everyone | `PlantProfileScreen` | RPC `public_name_variants`, Room `name_variants` | Works offline after sync |
+| Expert alert for every new sighting | Expert/admin | `NotificationsScreen` | Trigger `notify_experts_new_sighting` | Needs internet |
+| Push notifications (FCM) | Signed in | System notification → Notifications | `device_tokens`, `register_device_token`, Edge Function `send-push` | n/a |
+| Unread badge on Home, "N new" on Me, "N waiting for review" card for experts | Signed in | `HomeScreen`, `MeScreen` | `notifications`, pending sightings | Refreshed on resume and every minute |
+
+Security change: approved local names are no longer readable straight from `name_variants` (that showed who shared
+a name even without their consent); the app reads them through `public_name_variants`.
+
 ## Known limitations and unfinished parts
 
-- **The README is out of date.** It says the library has 5 sample plants and lists the map, badges and export
-  as "next". The live library has 24 cited plants (none marked sample), and the map, badges/leaderboard and
-  export are built.
-- **Plant.id credits card:** any failure (including a 403 or a Plant.id 502) shows the same "check your
-  connection" message. It is loaded once when the Admin screen opens, with no refresh button. It has not been
-  checked on a device in this review.
-- **Plant photos cannot be managed in the app.** The edit form has no fields for the image URL, photo credit or
-  synonyms, so these are set directly in the database. The `plant-images` bucket and its admin policies exist,
-  but nothing in the app uploads to it.
-- **Look-alikes:** the form can only *add* one look-alike per save. Existing ones cannot be edited or deleted
-  in the app, and the live table is empty, so no profile shows look-alikes yet.
-- **Citations:** page numbers (`plant_citations.page`) are always saved empty. Existing sources cannot be edited.
-  `review_sighting` accepts a citation id, but the app never sends one.
-- **Plants cannot be deleted** from the app.
-- **Unused tables:** `saved_items` (favourites) and `search_history` have tables and policies but no app
-  feature. `profiles.consent_accepted_at` is never written; consent is stored only on the phone, so it is
-  asked again on a new phone or after reinstalling.
-- **Approved local names are not shown anywhere.** Experts can approve them, but the plant profile does not
-  list community names.
-- **Notifications are in-app only.** There are no push notifications and no unread counter on the Me screen.
-- **The map, notifications, progress and expert/admin screens need internet.** There is no offline cache for them.
+- **Push needs Firebase set up** (`google-services.json` in `app/` and the `FCM_SERVICE_ACCOUNT` secret). Without
+  it, notifications still appear in the app and badges work, but nothing reaches the phone when the app is closed.
+- **Content:** the look-alikes table is still empty, so no profile shows look-alikes yet; 24 plants against a
+  target of 30–50.
+- **Plant.id credits card:** any failure shows the same "check your connection" message; no refresh button.
+- **Plant photos** are hot-linked by URL; nothing uploads to the `plant-images` bucket.
+- `review_sighting` accepts a citation id, but the app never sends one.
+- `profiles.consent_accepted_at` is never written; consent is stored only on the phone.
+- **The map, notifications, progress and expert/admin screens need internet.**
 - The "is it a plant?" probability from Plant.id is received but not shown.
-- If a sighting is queued while signed out, it waits in the queue until someone signs in. Sightings queued on
-  a shared phone upload under whoever is signed in at the time.
-- Password-reset emails to non-team addresses need custom SMTP configured in Supabase (noted in the README).
-- No automated tests were found in this review.
+- If a sighting is queued while signed out, it waits until someone signs in.
+- Password-reset emails to non-team addresses need custom SMTP configured in Supabase.
+- Guests keep a recent-search list on the phone (not uploaded).
 
 ---
 

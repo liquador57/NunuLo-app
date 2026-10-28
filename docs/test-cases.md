@@ -1,5 +1,13 @@
 # NunuLo test cases
 
+**Summary (28 Oct 2026, v1.1.0):** 26 unit tests, 26 pass. Security suite `pentest.sql`: 60 cases, 58 as expected;
+C22 and E1 depend on the live data (see notes). Functional cases: 18 of 48 pass; 30 are still open, and they are the ones
+that need a signed-in account on the emulator (or Firebase for push).
+
+Notes: **C22** keeps a 99% confidence because the test citizen really identified *Orthosiphon aristatus* in the
+last 24 hours (the intended rule: a confidence is kept only if it matches a real identification). **E1** needs the
+admin to own a sighting; the current data has none, so nothing is attempted (CHANGED 0).
+
 Functional test cases for the report's testing chapter. Each row is a black-box test: steps on the app (emulator
 `Medium_Phone`, debug build) or on the live Supabase backend. Security cases refer to `supabase/tests/pentest.sql`
 by their ID (they run as a real anon / citizen / admin user inside a rolled-back transaction).
