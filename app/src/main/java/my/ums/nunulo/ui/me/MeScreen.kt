@@ -40,6 +40,7 @@ fun MeScreen(
     onSync: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    onSaved: () -> Unit,
     onRefreshProfile: () -> Unit,
     onRename: (name: String, onResult: (String?) -> Unit) -> Unit,
     onMySightings: () -> Unit,
@@ -120,6 +121,7 @@ fun MeScreen(
                 LabelValue("Points", profile.reputationPoints.toString())
             }
             PrimaryButton("My sightings", onClick = onMySightings)
+            SecondaryButton("Saved plants and notes", onClick = onSaved)
             SecondaryButton("Badges and leaderboard", onClick = onProgress)
             SecondaryButton("Notifications", onClick = onNotifications)
             if (profile.role == "expert" || profile.role == "admin") {

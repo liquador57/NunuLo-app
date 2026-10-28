@@ -61,7 +61,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 }
 
 @Composable
-fun ScreenHeader(title: String, onBack: (() -> Unit)? = null) {
+fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -72,7 +72,8 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)? = null) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
         }
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        actions()
     }
 }
 

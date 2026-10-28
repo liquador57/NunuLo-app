@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.home
 
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ fun HomeScreen(
     onScan: () -> Unit,
     onLibrary: () -> Unit,
     onMap: () -> Unit,
+    onSaved: () -> Unit,
     onSignIn: () -> Unit,
 ) {
     Column(
@@ -90,6 +92,9 @@ fun HomeScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             QuickCard(Icons.AutoMirrored.Filled.MenuBook, "Browse library", "Search by name or use", onLibrary, Modifier.weight(1f))
             QuickCard(Icons.Filled.Map, "Sightings map", "Where plants grow", onMap, Modifier.weight(1f))
+        }
+        if (session.signedIn) {
+            QuickCard(Icons.Filled.Bookmark, "Saved plants", "Your bookmarks and field notes", onSaved, Modifier.fillMaxWidth())
         }
 
         if (!session.signedIn && !session.loading) {

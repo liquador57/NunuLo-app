@@ -85,6 +85,7 @@ object Routes {
     const val ADMIN_PLANT = "admin/plant/{id}"
     const val PROGRESS = "progress"
     const val RESET_PASSWORD = "reset"
+    const val SAVED = "saved"
     fun plant(id: Long) = "plant/$id"
     fun expertReview(id: Long) = "expert/$id"
     /** id = -1 creates a new plant. */
@@ -104,7 +105,7 @@ private val tabs = listOf(
 @Composable
 fun NunuLoNavHost() {
     val container = (LocalContext.current.applicationContext as NunuLoApp).container
-    val appVm: AppViewModel = viewModel { AppViewModel(container.authRepository, container.libraryRepository) }
+    val appVm: AppViewModel = viewModel { AppViewModel(container.authRepository, container.libraryRepository, container.workspaceRepository) }
     val session by appVm.session.collectAsStateWithLifecycle()
     val plantCount by appVm.plantCount.collectAsStateWithLifecycle()
     val syncing by appVm.syncing.collectAsStateWithLifecycle()
@@ -159,17 +160,22 @@ fun NunuLoNavHost() {
                     onScan = { nav.navigateTab(Routes.IDENTIFY) },
                     onLibrary = { nav.navigateTab(Routes.LIBRARY) },
                     onMap = { nav.navigateTab(Routes.MAP) },
+                    onSaved = { nav.navigate(Routes.SAVED) },
                     onSignIn = { nav.navigate(Routes.SIGN_IN) },
                 )
             }
             composable(Routes.LIBRARY) {
-                val vm: LibraryViewModel = viewModel { LibraryViewModel(container.libraryRepository) }
+                val vm: LibraryViewModel = viewModel { LibraryViewModel(container.libraryRepository, container.workspaceRepository) }
                 LibraryScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
             }
             composable(Routes.PLANT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id") ?: 0L
-                val vm: PlantViewModel = viewModel { PlantViewModel(container.libraryRepository, id) }
-                PlantProfileScreen(vm, onBack = { nav.popBackStack() })
+                val vm: PlantViewModel = viewModel { PlantViewModel(container.libraryRepository, id, container.workspaceRepository) }
+                PlantProfileScreen(vm, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGN_IN) })
+            }
+            composable(Routes.SAVED) {
+                val vm: my.ums.nunulo.ui.me.SavedViewModel = viewModel { my.ums.nunulo.ui.me.SavedViewModel(container.workspaceRepository) }
+                my.ums.nunulo.ui.me.SavedScreen(vm, onBack = { nav.popBackStack() }, onOpenPlant = { nav.navigate(Routes.plant(it)) })
             }
             composable(Routes.IDENTIFY) {
                 val vm: IdentifyViewModel = viewModel {
@@ -258,6 +264,7 @@ fun NunuLoNavHost() {
                         container.sightingRepository.clearCache()
                         appVm.signOut()
                     },
+                    onSaved = { nav.navigate(Routes.SAVED) },
                     onRefreshProfile = appVm::reloadProfile,
                     onRename = appVm::rename,
                     onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },

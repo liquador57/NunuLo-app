@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.library
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,7 @@ import my.ums.nunulo.ui.theme.NunuColors
 fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
     val query by vm.query.collectAsStateWithLifecycle()
     val plants by vm.plants.collectAsStateWithLifecycle()
+    val recent by vm.recentSearches.collectAsStateWithLifecycle()
 
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -46,6 +49,19 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        if (query.isBlank() && recent.isNotEmpty()) item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                Text("Recent:", color = NunuColors.TextSecondary, fontSize = 12.sp)
+                recent.forEach { r ->
+                    androidx.compose.material3.AssistChip(onClick = { vm.query.value = r }, label = { Text(r, fontSize = 12.sp) })
+                }
+                androidx.compose.material3.TextButton(onClick = vm::clearSearches) { Text("Clear", fontSize = 12.sp) }
+            }
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -23,6 +23,7 @@ data class SessionUi(
 class AppViewModel(
     private val auth: AuthRepository,
     private val library: LibraryRepository,
+    private val workspace: my.ums.nunulo.data.repository.WorkspaceRepository,
 ) : ViewModel() {
 
     private val _session = MutableStateFlow(SessionUi())
@@ -42,10 +43,13 @@ class AppViewModel(
             auth.sessionStatus.collect { status ->
                 when (status) {
                     // Offline the profile can't load; keep the one we already have.
-                    is SessionStatus.Authenticated -> _session.value = SessionUi(
-                        loading = false, signedIn = true,
-                        profile = auth.profile().getOrNull() ?: _session.value.profile,
-                    )
+                    is SessionStatus.Authenticated -> {
+                        _session.value = SessionUi(
+                            loading = false, signedIn = true,
+                            profile = auth.profile().getOrNull() ?: _session.value.profile,
+                        )
+                        workspace.sync()
+                    }
                     is SessionStatus.NotAuthenticated ->
                         _session.value = SessionUi(loading = false, signedIn = false)
                     else -> Unit
@@ -82,7 +86,11 @@ class AppViewModel(
     }
 
     fun signOut() {
-        viewModelScope.launch { auth.signOut() }
+        viewModelScope.launch {
+            // Upload unsynced bookmarks first, then remove this account's workspace from the phone.
+            workspace.signOutCleanup()
+            auth.signOut()
+        }
     }
 
     fun deleteAccount(onResult: (Boolean) -> Unit) {

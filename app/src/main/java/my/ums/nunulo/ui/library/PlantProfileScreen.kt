@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui.library
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +42,8 @@ import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
 @Composable
-fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit) {
+fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> Unit) {
+    val saved by vm.isSaved.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val plant = ui.plant
 
@@ -47,7 +51,15 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
-        ScreenHeader("Plant profile", onBack = onBack)
+        ScreenHeader("Plant profile", onBack = onBack) {
+            IconButton(onClick = { if (!vm.toggleSaved()) onSignIn() }) {
+                Icon(
+                    if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                    contentDescription = if (saved) "Remove from saved" else "Save plant",
+                    tint = NunuColors.Primary,
+                )
+            }
+        }
         if (plant == null) {
             Text(if (ui.loaded) "This plant is not in the library." else "Loading…", color = NunuColors.TextSecondary)
             return@Column

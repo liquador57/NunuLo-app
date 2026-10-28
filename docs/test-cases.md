@@ -42,9 +42,29 @@ Unit tests: `./gradlew.bat :app:testDebugUnitTest` (JUnit, `app/src/test`).
 | X11 | Admin deletes a real plant's only source | Blocked | BLOCKED: A plant would be left without a source… | Pass |
 | X12 | Admin deletes an unused sample plant | Allowed | CHANGED 0 (no error) | Pass |
 
+## Tier 2: Personal Workspace
+
+| ID | Module | Steps | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TC-WS-01 | Library search history | Guest → Library → type "fever" → wait 2 s → clear the box | "Recent: fever" chip shown | Chip "fever" shown with "Clear" | Pass |
+| TC-WS-02 | Library search history | Tap "Clear" next to the recent chips | Chips disappear | | |
+| TC-WS-03 | Bookmarks | Guest → open a plant → tap the bookmark icon | Sign-in screen opens | Sign-in screen opened | Pass |
+| TC-WS-04 | Bookmarks | Citizen → open a plant → bookmark → Me → Saved plants and notes | Plant listed; `saved_items` row exists | | |
+| TC-WS-05 | Field notes | Saved → Add note → type text → Save | Note shown under the plant; row's `note_text` set | | |
+| TC-WS-06 | Offline sync | Airplane mode → bookmark a plant → back online → open Saved | Row appears in `saved_items` after sync | | |
+| TC-WS-07 | Sign-out | Sign out → sign in as another user → Saved | Previous user's bookmarks not shown | | |
+| TC-WS-08 | Room migration | Install v1.1 over v1.0.1 (database v5 → v6) | App opens; library intact | Opened, 24 plants | Pass |
+
+| ID | Attack | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|
+| C35 | Citizen reads other users' bookmarks | 0 rows | VISIBLE 0 | Pass |
+| C36 | Citizen creates a bookmark for another user | Blocked | BLOCKED: row-level security | Pass |
+| C37 | Citizen creates their own bookmark | Allowed | CHANGED 1 | Pass |
+
 ### Unit tests
 
 | Test class | Cases | Result |
 |---|---|---|
 | `LibraryRulesTest` (name matching, list parsing) | 4 | 4/4 pass |
 | `ProfileRulesTest` (display-name validation) | 4 | 4/4 pass |
+| `WorkspaceMergeTest` (bookmark sync rules) | 6 | 6/6 pass |
