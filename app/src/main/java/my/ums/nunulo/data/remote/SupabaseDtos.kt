@@ -20,6 +20,7 @@ data class PlantDto(
     @SerialName("primary_image_url") val primaryImageUrl: String? = null,
     @SerialName("image_credit") val imageCredit: String? = null,
     val synonyms: String? = null,
+    @SerialName("ailment_tags") val ailmentTags: String? = null,
     @SerialName("is_sensitive") val isSensitive: Boolean = false,
     @SerialName("is_sample") val isSample: Boolean = false,
 )
@@ -56,4 +57,13 @@ data class ProfileDto(
     val role: String,
     @SerialName("reputation_points") val reputationPoints: Int = 0,
     @SerialName("consent_accepted_at") val consentAcceptedAt: String? = null,
+)
+
+/** An approved local name from the `public_name_variants` RPC. */
+@Serializable
+data class PublicNameDto(
+    @SerialName("plant_id") val plantId: Long,
+    @SerialName("local_name") val localName: String,
+    val district: String? = null,
+    @SerialName("source_person") val sourcePerson: String? = null,
 )

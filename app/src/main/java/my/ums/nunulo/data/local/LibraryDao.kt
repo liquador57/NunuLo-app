@@ -37,6 +37,9 @@ abstract class LibraryDao {
     )
     abstract suspend fun findByScientificName(name: String): PlantEntity?
 
+    @Query("SELECT * FROM name_variants WHERE plantId = :plantId ORDER BY localName")
+    abstract fun observeNames(plantId: Long): Flow<List<NameVariantEntity>>
+
     @Query("SELECT * FROM look_alikes WHERE plantId = :plantId")
     abstract fun observeLookAlikes(plantId: Long): Flow<List<LookAlikeEntity>>
 
@@ -53,6 +56,8 @@ abstract class LibraryDao {
     @Insert protected abstract suspend fun insertLookAlikes(items: List<LookAlikeEntity>)
     @Insert protected abstract suspend fun insertCitations(items: List<CitationEntity>)
     @Insert protected abstract suspend fun insertPlantCitations(items: List<PlantCitationEntity>)
+    @Insert protected abstract suspend fun insertNames(items: List<NameVariantEntity>)
+    @Query("DELETE FROM name_variants") protected abstract suspend fun clearNames()
 
     @Query("DELETE FROM plants") protected abstract suspend fun clearPlants()
     @Query("DELETE FROM look_alikes") protected abstract suspend fun clearLookAlikes()
@@ -66,7 +71,9 @@ abstract class LibraryDao {
         lookAlikes: List<LookAlikeEntity>,
         citations: List<CitationEntity>,
         plantCitations: List<PlantCitationEntity>,
+        names: List<NameVariantEntity>,
     ) {
+        clearNames()
         clearPlantCitations()
         clearLookAlikes()
         clearCitations()
@@ -75,5 +82,6 @@ abstract class LibraryDao {
         insertLookAlikes(lookAlikes)
         insertCitations(citations)
         insertPlantCitations(plantCitations)
+        insertNames(names)
     }
 }

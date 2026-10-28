@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.admin
 
+import my.ums.nunulo.data.repository.parseList
+import my.ums.nunulo.data.repository.AILMENT_GROUPS
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,6 +62,7 @@ class PlantEditViewModel(
     var imageUrl by mutableStateOf("")
     var imageCredit by mutableStateOf("")
     var synonyms by mutableStateOf("")
+    var ailmentTags by mutableStateOf<Set<String>>(emptySet())
     var sensitive by mutableStateOf(false)
     var sample by mutableStateOf(false)
 
@@ -98,6 +101,7 @@ class PlantEditViewModel(
                     family = p.family.orEmpty(); category = p.category; partUsed = p.partUsed.orEmpty()
                     preparation = p.preparation.orEmpty(); illness = p.illnessTreated.orEmpty(); warnings = p.warnings.orEmpty()
                     imageUrl = p.imageUrl.orEmpty(); imageCredit = p.imageCredit.orEmpty(); synonyms = p.synonyms.orEmpty()
+                    ailmentTags = parseList(p.ailmentTags).toSet()
                     sensitive = p.isSensitive; sample = p.isSample
                 }
             }
@@ -195,6 +199,7 @@ class PlantEditViewModel(
                     scientificName.trim(), localName.trim(), commonName.orNull(), family.orNull(), category,
                     partUsed.orNull(), preparation.orNull(), illness.orNull(), warnings.orNull(), sensitive, sample,
                     imageUrl.orNull(), imageCredit.orNull(), synonyms.orNull(),
+                    AILMENT_GROUPS.filter { it in ailmentTags }.joinToString(", ").ifEmpty { null },
                 ),
             ).onSuccess {
                 library.refresh()
@@ -248,6 +253,16 @@ fun PlantEditScreen(vm: PlantEditViewModel, isNew: Boolean, onBack: () -> Unit) 
         Field("Part used", vm.partUsed) { vm.partUsed = it }
         Field("Preparation", vm.preparation, multi = true) { vm.preparation = it }
         Field("Used for", vm.illness, multi = true) { vm.illness = it }
+        Text("Used for (filter groups)", fontSize = 13.sp, color = NunuColors.TextSecondary)
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AILMENT_GROUPS.forEach { g ->
+                FilterChip(g in vm.ailmentTags, {
+                    vm.ailmentTags = if (g in vm.ailmentTags) vm.ailmentTags - g else vm.ailmentTags + g
+                }, label = { Text(g, fontSize = 12.sp) })
+            }
+        }
         Field("Warnings", vm.warnings, multi = true) { vm.warnings = it }
         Field("Photo URL (https://…)", vm.imageUrl) { vm.imageUrl = it }
         Field("Photo credit (author, licence, source)", vm.imageCredit, multi = true) { vm.imageCredit = it }

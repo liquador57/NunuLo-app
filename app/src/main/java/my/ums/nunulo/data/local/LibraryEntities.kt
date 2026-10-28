@@ -25,6 +25,8 @@ data class PlantEntity(
     val synonyms: String?,
     val isSensitive: Boolean,
     val isSample: Boolean,
+    /** Ailment groups for the library filter, comma-separated (e.g. "Digestive, Pain & fever"). */
+    val ailmentTags: String? = null,
 )
 
 @Entity(tableName = "look_alikes", indices = [Index("plantId")])
@@ -54,6 +56,16 @@ data class PlantCitationEntity(
     val plantId: Long,
     val citationId: Long,
     val page: String?,
+)
+
+/** An expert-approved local name; the person who shared it is kept only with their consent. */
+@Entity(tableName = "name_variants", indices = [Index("plantId")])
+data class NameVariantEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val plantId: Long,
+    val localName: String,
+    val district: String?,
+    val sourcePerson: String?,
 )
 
 /** A citation joined to the page it supports for one plant. */

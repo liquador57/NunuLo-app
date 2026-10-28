@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.library
 
+import my.ums.nunulo.data.repository.applyFilter
+import my.ums.nunulo.data.repository.LibraryFilter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.FlowPreview
@@ -35,13 +37,17 @@ class LibraryViewModel(repo: LibraryRepository, private val workspace: my.ums.nu
         viewModelScope.launch { workspace.clearSearches() }
     }
 
+    val filter = MutableStateFlow(LibraryFilter())
+
     val plants: StateFlow<List<PlantEntity>> = query
         .flatMapLatest { repo.plants(it) }
+        .combine(filter) { list, f -> applyFilter(list, f) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
 data class PlantDetailUi(
     val plant: PlantEntity? = null,
+    val names: List<my.ums.nunulo.data.local.NameVariantEntity> = emptyList(),
     val lookAlikes: List<LookAlikeEntity> = emptyList(),
     val citations: List<PlantCitation> = emptyList(),
     val loaded: Boolean = false,
@@ -60,8 +66,9 @@ class PlantViewModel(repo: LibraryRepository, private val plantId: Long, private
 
     val ui: StateFlow<PlantDetailUi> = combine(
         repo.plant(plantId),
+        repo.names(plantId),
         repo.lookAlikes(plantId),
         repo.citations(plantId),
-    ) { plant, looks, cites -> PlantDetailUi(plant, looks, cites, loaded = true) }
+    ) { plant, names, looks, cites -> PlantDetailUi(plant, names, looks, cites, loaded = true) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlantDetailUi())
 }

@@ -112,6 +112,7 @@ data class PlantUpsert(
     @SerialName("primary_image_url") val primaryImageUrl: String?,
     @SerialName("image_credit") val imageCredit: String?,
     val synonyms: String?,
+    @SerialName("ailment_tags") val ailmentTags: String?,
 )
 
 @Serializable

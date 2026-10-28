@@ -107,6 +107,18 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> U
             NunuColors.DangerSoft, NunuColors.Danger,
         )
 
+        if (ui.names.isNotEmpty()) {
+            SectionCard {
+                Text("Local names", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Shared by the community and approved by an expert.", color = NunuColors.TextSecondary, fontSize = 12.sp)
+                ui.names.forEach { n ->
+                    Text(
+                        n.localName + (n.district?.let { " · $it" } ?: "") + (n.sourcePerson?.let { " (shared by $it)" } ?: ""),
+                        fontSize = 14.sp,
+                    )
+                }
+            }
+        }
         if (ui.lookAlikes.isNotEmpty()) {
             SectionCard {
                 Text("Look-alikes", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)

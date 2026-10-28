@@ -5,7 +5,11 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.Flow
 import my.ums.nunulo.data.local.CitationEntity
 import my.ums.nunulo.data.local.LibraryDao
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 import my.ums.nunulo.data.local.LookAlikeEntity
+import my.ums.nunulo.data.local.NameVariantEntity
+import my.ums.nunulo.data.remote.PublicNameDto
 import my.ums.nunulo.data.local.PlantCitation
 import my.ums.nunulo.data.local.PlantCitationEntity
 import my.ums.nunulo.data.local.PlantEntity
@@ -24,6 +28,7 @@ class LibraryRepository(
 ) {
     fun plants(query: String): Flow<List<PlantEntity>> = dao.observePlants(query.trim())
     fun plant(id: Long): Flow<PlantEntity?> = dao.observePlant(id)
+    fun names(plantId: Long): Flow<List<NameVariantEntity>> = dao.observeNames(plantId)
     fun lookAlikes(plantId: Long): Flow<List<LookAlikeEntity>> = dao.observeLookAlikes(plantId)
     fun citations(plantId: Long): Flow<List<PlantCitation>> = dao.observeCitations(plantId)
     val plantCount: Flow<Int> = dao.observeCount()
@@ -40,6 +45,7 @@ class LibraryRepository(
         val lookAlikes = supabase.from("look_alikes").select().decodeList<LookAlikeDto>()
         val citations = supabase.from("source_citations").select().decodeList<CitationDto>()
         val links = supabase.from("plant_citations").select().decodeList<PlantCitationDto>()
+        val names = supabase.postgrest.rpc("public_name_variants").decodeList<PublicNameDto>()
         dao.replaceAll(
             plants = plants.map {
                 PlantEntity(
@@ -48,11 +54,13 @@ class LibraryRepository(
                     partUsed = it.partUsed, preparation = it.preparation,
                     illnessTreated = it.illnessTreated, warnings = it.warnings,
                     imageUrl = it.primaryImageUrl, imageCredit = it.imageCredit, synonyms = it.synonyms, isSensitive = it.isSensitive, isSample = it.isSample,
+                    ailmentTags = it.ailmentTags,
                 )
             },
             lookAlikes = lookAlikes.map { LookAlikeEntity(it.id, it.plantId, it.name, it.isToxic, it.feature) },
             citations = citations.map { CitationEntity(it.id, it.author, it.year, it.title, it.journalOrDoi) },
             plantCitations = links.map { PlantCitationEntity(it.plantId, it.citationId, it.page) },
+            names = names.map { NameVariantEntity(plantId = it.plantId, localName = it.localName, district = it.district, sourcePerson = it.sourcePerson) },
         )
         plants.size
     }

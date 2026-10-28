@@ -11,8 +11,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         PlantEntity::class, LookAlikeEntity::class, CitationEntity::class, PlantCitationEntity::class,
         PendingSightingEntity::class, SavedItemEntity::class, SearchEntity::class,
+        NameVariantEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class NunuLoDatabase : RoomDatabase() {
@@ -39,6 +40,16 @@ abstract class NunuLoDatabase : RoomDatabase() {
                             "CREATE TABLE IF NOT EXISTS search_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
                                 "query TEXT NOT NULL, createdAt INTEGER NOT NULL, uploaded INTEGER NOT NULL)"
                         )
+                    }
+                }, object : Migration(6, 7) {
+                    // Library filters and approved local names (the library is re-downloaded on start).
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE plants ADD COLUMN ailmentTags TEXT")
+                        db.execSQL(
+                            "CREATE TABLE IF NOT EXISTS name_variants (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                                "plantId INTEGER NOT NULL, localName TEXT NOT NULL, district TEXT, sourcePerson TEXT)"
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_name_variants_plantId ON name_variants (plantId)")
                     }
                 })
                 .fallbackToDestructiveMigration(dropAllTables = true)

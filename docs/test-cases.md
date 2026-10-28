@@ -61,6 +61,25 @@ Unit tests: `./gradlew.bat :app:testDebugUnitTest` (JUnit, `app/src/test`).
 | C36 | Citizen creates a bookmark for another user | Blocked | BLOCKED: row-level security | Pass |
 | C37 | Citizen creates their own bookmark | Allowed | CHANGED 1 | Pass |
 
+## Tier 3: Library filters and local names
+
+| ID | Module | Steps | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TC-FLT-01 | Library filters | Library → Used for: Digestive | Only plants tagged Digestive (6 of 24) | 6 shown: Gosing, Kaliabas, Lintotobou taragang, Paka, … | Pass |
+| TC-FLT-02 | Library filters | Digestive + Type: Fern | "No plants match these filters." with "Clear filters" | Shown | Pass |
+| TC-FLT-03 | Library filters | Tap "Clear filters" | All 24 plants | 24 shown | Pass |
+| TC-FLT-04 | Library filters | Part used: Leaf | Plants whose part used mentions leaf/leaves | | |
+| TC-FLT-05 | Admin: library | Edit a plant → tick "Used for" groups → Save → sync | Plant appears under that filter | | |
+| TC-NAM-01 | Local names | Approve a name without consent → sync → open the plant | "Name · District" shown, no person's name | "TEST Nonu · Kota Belud" (person hidden) | Pass |
+| TC-NAM-02 | Local names | Approve a name **with** consent → sync → open the plant | "… (shared by <person>)" | | |
+| TC-MIG-02 | Room migration | Install over database v6 | App opens; library re-synced with tags | Opened, filters work | Pass |
+
+| ID | Attack | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|
+| A11 | Guest reads `source_person` from approved names (before fix: VISIBLE 1) | 0 rows | VISIBLE 0 | Pass |
+| C38 | Another signed-in user reads `source_person` (before fix: VISIBLE 1) | 0 rows | VISIBLE 0 | Pass |
+| A12 | Guest calls `public_name_variants()` | Person hidden unless consent | "Ranau:hidden, Tambunan:Willing Elder" | Pass |
+
 ### Unit tests
 
 | Test class | Cases | Result |
@@ -68,3 +87,4 @@ Unit tests: `./gradlew.bat :app:testDebugUnitTest` (JUnit, `app/src/test`).
 | `LibraryRulesTest` (name matching, list parsing) | 4 | 4/4 pass |
 | `ProfileRulesTest` (display-name validation) | 4 | 4/4 pass |
 | `WorkspaceMergeTest` (bookmark sync rules) | 6 | 6/6 pass |
+| `LibraryFilterTest` (category, part, ailment filters) | 6 | 6/6 pass |
