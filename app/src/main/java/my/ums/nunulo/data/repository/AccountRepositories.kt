@@ -120,6 +120,10 @@ class AdminRepository(private val supabase: SupabaseClient) {
         kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<PlantIdUsage>(body)
     }
 
+    suspend fun analytics(): Result<my.ums.nunulo.data.remote.AnalyticsDto> = runCatching {
+        supabase.postgrest.rpc("admin_analytics").decodeAs<my.ums.nunulo.data.remote.AnalyticsDto>()
+    }
+
     suspend fun users(): Result<List<ProfileDto>> = runCatching {
         supabase.from("profiles").select { order("created_at", Order.DESCENDING) }.decodeList<ProfileDto>()
     }

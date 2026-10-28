@@ -80,6 +80,24 @@ Unit tests: `./gradlew.bat :app:testDebugUnitTest` (JUnit, `app/src/test`).
 | C38 | Another signed-in user reads `source_person` (before fix: VISIBLE 1) | 0 rows | VISIBLE 0 | Pass |
 | A12 | Guest calls `public_name_variants()` | Person hidden unless consent | "Ranau:hidden, Tambunan:Willing Elder" | Pass |
 
+## Tier 4: Admin analytics
+
+Expected values were worked out by hand from the live data (7 sightings, 8 reviews) and match the function's output.
+
+| ID | Measure | Hand calculation | `admin_analytics()` | Pass/Fail |
+|---|---|---|---|---|
+| TC-AN-01 | Sightings by status | 3 confirmed, 3 rejected, 1 retake, 0 pending | same | Pass |
+| TC-AN-02 | Review turnaround (first review) | 7 sightings; mean 201.1 min / 7 = 0.479 h; median 4.15 min = 0.069 h | avg 0.479, median 0.069, n 7 | Pass |
+| TC-AN-03 | AI vs expert agreement | Only sighting 11 has a confirmed library species and an AI guess; *Orthosiphon aristatus* = *Orthosiphon aristatus* → 1 of 1 | matched 1, total 1 | Pass |
+| TC-AN-04 | Confirmed outside the library | Sightings 6 and 7 (*Etlingera coccinea*, not in library) | 2 | Pass |
+| TC-AN-05 | Library health | 24 plants, 8 sources, 24 without look-alikes, 5 without photo | same | Pass |
+| TC-AN-06 | Analytics tab (UI) | Admin → Analytics | Tiles and bars show the values above | | |
+
+| ID | Attack | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|
+| C39 | Citizen calls `admin_analytics()` | Blocked | BLOCKED: Only admins can view analytics | Pass |
+| X13 | Admin calls `admin_analytics()` | JSON result | RESULT {...} | Pass |
+
 ### Unit tests
 
 | Test class | Cases | Result |
@@ -88,3 +106,4 @@ Unit tests: `./gradlew.bat :app:testDebugUnitTest` (JUnit, `app/src/test`).
 | `ProfileRulesTest` (display-name validation) | 4 | 4/4 pass |
 | `WorkspaceMergeTest` (bookmark sync rules) | 6 | 6/6 pass |
 | `LibraryFilterTest` (category, part, ailment filters) | 6 | 6/6 pass |
+| `AnalyticsFormatTest` (turnaround and percentage display) | 6 | 6/6 pass |

@@ -57,7 +57,7 @@ import my.ums.nunulo.ui.theme.NunuColors
 
 // ---------------- Admin home ----------------
 
-enum class AdminTab(val label: String) { LIBRARY("Library"), SOURCES("Sources"), USERS("User roles"), EXPORT("Export") }
+enum class AdminTab(val label: String) { LIBRARY("Library"), ANALYTICS("Analytics"), SOURCES("Sources"), USERS("User roles"), EXPORT("Export") }
 
 class AdminViewModel(
     private val admin: AdminRepository,
@@ -69,6 +69,8 @@ class AdminViewModel(
     var users by mutableStateOf<List<ProfileDto>>(emptyList())
         private set
     var citations by mutableStateOf<List<CitationDto>>(emptyList())
+        private set
+    var analytics by mutableStateOf<my.ums.nunulo.data.remote.AnalyticsDto?>(null)
         private set
     var message by mutableStateOf<String?>(null)
         private set
@@ -101,6 +103,7 @@ class AdminViewModel(
             plants = library.plantsById().values.sortedBy { it.localName }
             admin.users().onSuccess { users = it }.onFailure { message = "Could not load users." }
             admin.citations().onSuccess { citations = it }
+            admin.analytics().onSuccess { analytics = it }
         }
     }
 
@@ -201,6 +204,7 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
                     PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit") { onEditPlant(p.id) }
                 }
             }
+            AdminTab.ANALYTICS -> analyticsTab(vm.analytics)
             AdminTab.SOURCES -> sourcesTab(vm, onEdit = { editing = it }, onDelete = { deleting = it })
             AdminTab.EXPORT -> item {
                 SectionCard {
