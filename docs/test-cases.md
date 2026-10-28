@@ -98,6 +98,24 @@ Expected values were worked out by hand from the live data (7 sightings, 8 revie
 | C39 | Citizen calls `admin_analytics()` | Blocked | BLOCKED: Only admins can view analytics | Pass |
 | X13 | Admin calls `admin_analytics()` | JSON result | RESULT {...} | Pass |
 
+## Tier 5: Notifications and push (server side)
+
+| ID | Module | Steps | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|---|
+| TC-PSH-01 | Expert alerts | A citizen submits a sighting | One "New sighting waiting for review" notification per expert/admin (not the submitter) | 1 created (one admin/expert account) | Pass |
+| TC-PSH-02 | send-push | Insert a notification row | Trigger calls `send-push`; row gets `pushed_at`; without the Firebase secret it logs "skipped" | `pushed_at` set; log "send-push: no FCM secret, skipped 14" | Pass |
+| TC-PSH-03 | send-push | Call `send-push` again for the same row | Nothing sent | {"sent":0,"reason":"missing or already pushed"} | Pass |
+| TC-PSH-04 | send-push | Call with a bad id | 400 | {"error":"notification_id required"} | Pass |
+| TC-PSH-05 | Push on phone | With Firebase set up: citizen submits → expert's phone | System notification arrives; tap opens Notifications | | |
+| TC-PSH-06 | Push on phone | Expert confirms → citizen's phone | "Sighting confirmed…" push | | |
+
+| ID | Attack | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|
+| C40 | Citizen reads other users' push tokens | 0 rows | VISIBLE 0 | Pass |
+| C41 | Citizen writes a token for another user | Blocked | BLOCKED: row-level security | Pass |
+| C42 | Citizen registers a token last used by someone else (shared phone) | Token reassigned to the citizen | CHANGED 0 (no error) | Pass |
+| A13 | Guest registers a token | Blocked | BLOCKED: permission denied | Pass |
+
 ### Unit tests
 
 | Test class | Cases | Result |
