@@ -46,6 +46,7 @@ fun MeScreen(
     onMySightings: () -> Unit,
     onProgress: () -> Unit,
     onNotifications: () -> Unit,
+    unread: Int = 0,
     onDeleteAccount: (onResult: (Boolean) -> Unit) -> Unit,
     onExpertQueue: () -> Unit,
     onAdmin: () -> Unit,
@@ -123,7 +124,7 @@ fun MeScreen(
             PrimaryButton("My sightings", onClick = onMySightings)
             SecondaryButton("Saved plants and notes", onClick = onSaved)
             SecondaryButton("Badges and leaderboard", onClick = onProgress)
-            SecondaryButton("Notifications", onClick = onNotifications)
+            SecondaryButton(if (unread > 0) "Notifications ($unread new)" else "Notifications", onClick = onNotifications)
             if (profile.role == "expert" || profile.role == "admin") {
                 SecondaryButton("Expert review queue", onClick = onExpertQueue)
             }

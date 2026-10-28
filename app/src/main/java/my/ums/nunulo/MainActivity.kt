@@ -12,10 +12,16 @@ import my.ums.nunulo.ui.theme.NunuLoTheme
 class MainActivity : ComponentActivity() {
     private val container get() = (application as NunuLoApp).container
 
+    companion object {
+        /** Set by a tapped push notification: the screen to open. */
+        const val EXTRA_ROUTE = "route"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         handleAuthLink(intent)
+        handlePushRoute(intent)
         setContent {
             NunuLoTheme { NunuLoNavHost() }
         }
@@ -24,6 +30,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleAuthLink(intent)
+        handlePushRoute(intent)
+    }
+
+    /** FCM puts the message's data (route = "notifications") into the launch intent when a push is tapped. */
+    private fun handlePushRoute(intent: Intent?) {
+        if (intent?.getStringExtra(EXTRA_ROUTE) == "notifications") container.openNotifications.value = true
     }
 
     /** Signs in from a nunulo://auth link; a password-reset link then opens the new-password screen. */

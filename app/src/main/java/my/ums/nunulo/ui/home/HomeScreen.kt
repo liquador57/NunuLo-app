@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.home
 
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -47,14 +48,33 @@ fun HomeScreen(
     onMap: () -> Unit,
     onSaved: () -> Unit,
     onSignIn: () -> Unit,
+    unread: Int = 0,
+    waiting: Int? = null,
+    onNotifications: () -> Unit = {},
+    onReviewQueue: () -> Unit = {},
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
-        Column {
-            Text("Selamat datang,", color = NunuColors.TextSecondary, fontSize = 15.sp)
-            Text(session.profile?.displayName ?: "Guest", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Selamat datang,", color = NunuColors.TextSecondary, fontSize = 15.sp)
+                Text(session.profile?.displayName ?: "Guest", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            }
+            if (session.signedIn) {
+                androidx.compose.material3.IconButton(onClick = onNotifications) {
+                    androidx.compose.material3.BadgedBox(badge = {
+                        if (unread > 0) androidx.compose.material3.Badge { Text(if (unread > 99) "99+" else unread.toString()) }
+                    }) {
+                        Icon(Icons.Filled.Notifications, contentDescription = if (unread > 0) "Notifications, $unread unread" else "Notifications")
+                    }
+                }
+            }
+        }
+        if (waiting != null && waiting > 0) {
+            QuickCard(Icons.Filled.Notifications, "$waiting waiting for review",
+                "Sightings from the community need an expert", onReviewQueue, Modifier.fillMaxWidth())
         }
 
         val offlineReady = plantCount > 0

@@ -106,6 +106,9 @@ Expected values were worked out by hand from the live data (7 sightings, 8 revie
 | TC-PSH-02 | send-push | Insert a notification row | Trigger calls `send-push`; row gets `pushed_at`; without the Firebase secret it logs "skipped" | `pushed_at` set; log "send-push: no FCM secret, skipped 14" | Pass |
 | TC-PSH-03 | send-push | Call `send-push` again for the same row | Nothing sent | {"sent":0,"reason":"missing or already pushed"} | Pass |
 | TC-PSH-04 | send-push | Call with a bad id | 400 | {"error":"notification_id required"} | Pass |
+| TC-PSH-07 | Build without Firebase | Build and run with no `google-services.json` | App builds and runs; push quietly off | Built; logcat "FirebaseApp initialization unsuccessful", no crash | Pass |
+| TC-PSH-08 | Badges | Signed in with unread notifications → Home | Bell shows the unread count; Me shows "Notifications (N new)" | | |
+| TC-PSH-09 | Expert queue card | Expert with pending sightings → Home | "N waiting for review" card opens the queue | | |
 | TC-PSH-05 | Push on phone | With Firebase set up: citizen submits → expert's phone | System notification arrives; tap opens Notifications | | |
 | TC-PSH-06 | Push on phone | Expert confirms → citizen's phone | "Sighting confirmed…" push | | |
 

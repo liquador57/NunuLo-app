@@ -105,8 +105,37 @@ private val tabs = listOf(
 @Composable
 fun NunuLoNavHost() {
     val container = (LocalContext.current.applicationContext as NunuLoApp).container
-    val appVm: AppViewModel = viewModel { AppViewModel(container.authRepository, container.libraryRepository, container.workspaceRepository) }
+    val appVm: AppViewModel = viewModel {
+        AppViewModel(
+            container.authRepository, container.libraryRepository, container.workspaceRepository,
+            container.notificationRepository, container.reviewRepository, container.pushRegistrar,
+        )
+    }
     val session by appVm.session.collectAsStateWithLifecycle()
+    val unread by appVm.unread.collectAsStateWithLifecycle()
+    val waiting by appVm.waiting.collectAsStateWithLifecycle()
+
+    // Badges: refresh on resume and every minute while the app is open.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        appVm.refreshBadges()
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            appVm.refreshBadges()
+        }
+    }
+
+    // Ask for notification permission (Android 13+) once signed in, then register this phone for push.
+    val notifPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { appVm.registerPush() }
+    LaunchedEffect(session.signedIn) {
+        if (!session.signedIn) return@LaunchedEffect
+        if (android.os.Build.VERSION.SDK_INT >= 33) notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        else appVm.registerPush()
+    }
     val plantCount by appVm.plantCount.collectAsStateWithLifecycle()
     val syncing by appVm.syncing.collectAsStateWithLifecycle()
     val syncError by appVm.syncError.collectAsStateWithLifecycle()
@@ -117,6 +146,13 @@ fun NunuLoNavHost() {
     val showTabs = tabs.any { it.route == currentRoute }
 
     // A password-reset link was opened: ask for the new password.
+    val openNotifications by container.openNotifications.collectAsStateWithLifecycle()
+    LaunchedEffect(openNotifications) {
+        if (openNotifications) {
+            container.openNotifications.value = false
+            nav.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
+        }
+    }
     val recovery by container.passwordRecovery.collectAsStateWithLifecycle()
     LaunchedEffect(recovery) {
         if (recovery) nav.navigate(Routes.RESET_PASSWORD) { launchSingleTop = true }
@@ -162,6 +198,9 @@ fun NunuLoNavHost() {
                     onMap = { nav.navigateTab(Routes.MAP) },
                     onSaved = { nav.navigate(Routes.SAVED) },
                     onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                    unread = unread, waiting = waiting,
+                    onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                    onReviewQueue = { nav.navigate(Routes.EXPERT) },
                 )
             }
             composable(Routes.LIBRARY) {
@@ -270,6 +309,7 @@ fun NunuLoNavHost() {
                     onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
                     onProgress = { nav.navigate(Routes.PROGRESS) },
                     onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                    unread = unread,
                     onDeleteAccount = { onResult ->
                         appVm.deleteAccount { ok ->
                             if (ok) container.sightingRepository.clearCache()

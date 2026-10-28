@@ -15,6 +15,7 @@ class NunuLoApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        my.ums.nunulo.push.PushRegistrar.createChannel(this)
         // OpenStreetMap's tile servers require an identifying user agent.
         org.osmdroid.config.Configuration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID
         // Resume any sightings that were queued while offline.

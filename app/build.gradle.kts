@@ -7,6 +7,9 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Push notifications (FCM) switch on only when the Firebase config file is present; the app builds without it.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 // Keys live in local.properties (not committed to Git). The Plant.id key lives on the server.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
@@ -32,8 +35,8 @@ android {
         applicationId = "my.ums.nunulo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.1"
+        versionCode = 4
+        versionName = "1.1.0"
 
         buildConfigField("String", "SUPABASE_URL", localProp("SUPABASE_URL"))
         buildConfigField("String", "SUPABASE_KEY", localProp("SUPABASE_KEY"))
@@ -105,6 +108,8 @@ dependencies {
     implementation(libs.osmdroid) // OpenStreetMap sightings map (no API key needed)
     implementation(libs.androidx.work.runtime)
 
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging) // push only; Supabase stays the backend
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

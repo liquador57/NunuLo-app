@@ -27,6 +27,11 @@ class NotificationRepository(private val supabase: SupabaseClient) {
         supabase.from("notifications").select { order("created_at", Order.DESCENDING) }.decodeList<NotificationRow>()
     }
 
+    /** Unread notifications for the badge (row-level security limits it to the signed-in user). */
+    suspend fun unreadCount(): Result<Int> = runCatching {
+        supabase.from("notifications").select { filter { eq("is_read", false) } }.decodeList<NotificationRow>().size
+    }
+
     suspend fun delete(id: Long): Result<Unit> = runCatching {
         supabase.from("notifications").delete { filter { eq("id", id) } }
     }

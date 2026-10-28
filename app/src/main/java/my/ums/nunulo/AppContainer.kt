@@ -32,7 +32,11 @@ class AppContainer(context: Context) {
     val adminRepository = AdminRepository(supabase)
     val mapRepository = MapRepository(supabase)
     val progressRepository = ProgressRepository(supabase)
+    val pushRegistrar = my.ums.nunulo.push.PushRegistrar(context, supabase)
     val workspaceRepository = my.ums.nunulo.data.repository.WorkspaceRepository(database.workspaceDao(), supabase)
+
+    /** Set when a push notification is tapped: open the Notifications screen. */
+    val openNotifications = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     /** Set when the app is opened from a password-reset email link. */
     val passwordRecovery = kotlinx.coroutines.flow.MutableStateFlow(false)

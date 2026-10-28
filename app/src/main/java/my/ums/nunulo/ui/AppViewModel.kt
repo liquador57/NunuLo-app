@@ -24,7 +24,34 @@ class AppViewModel(
     private val auth: AuthRepository,
     private val library: LibraryRepository,
     private val workspace: my.ums.nunulo.data.repository.WorkspaceRepository,
+    private val notifications: my.ums.nunulo.data.repository.NotificationRepository,
+    private val reviews: my.ums.nunulo.data.repository.ReviewRepository,
+    private val push: my.ums.nunulo.push.PushRegistrar,
 ) : ViewModel() {
+
+    private val _unread = MutableStateFlow(0)
+    /** Unread notifications, for the bell badge. */
+    val unread: StateFlow<Int> = _unread.asStateFlow()
+
+    private val _waiting = MutableStateFlow<Int?>(null)
+    /** Sightings waiting for review (experts and admins only; null for everyone else). */
+    val waiting: StateFlow<Int?> = _waiting.asStateFlow()
+
+    /** Refreshes the badges; called on resume and every minute while the app is open. */
+    fun refreshBadges() {
+        viewModelScope.launch {
+            val s = _session.value
+            if (!s.signedIn) { _unread.value = 0; _waiting.value = null; return@launch }
+            notifications.unreadCount().onSuccess { _unread.value = it }
+            val role = s.profile?.role
+            _waiting.value = if (role == "expert" || role == "admin") reviews.pendingSightings().getOrNull()?.size else null
+        }
+    }
+
+    /** After sign-in (and once notification permission is answered): link this phone for push. */
+    fun registerPush() {
+        viewModelScope.launch { push.register() }
+    }
 
     private val _session = MutableStateFlow(SessionUi())
     val session: StateFlow<SessionUi> = _session.asStateFlow()
@@ -49,6 +76,7 @@ class AppViewModel(
                             profile = auth.profile().getOrNull() ?: _session.value.profile,
                         )
                         workspace.sync()
+                        refreshBadges()
                     }
                     is SessionStatus.NotAuthenticated ->
                         _session.value = SessionUi(loading = false, signedIn = false)
@@ -89,7 +117,9 @@ class AppViewModel(
         viewModelScope.launch {
             // Upload unsynced bookmarks first, then remove this account's workspace from the phone.
             workspace.signOutCleanup()
+            push.unregister()
             auth.signOut()
+            refreshBadges()
         }
     }
 
