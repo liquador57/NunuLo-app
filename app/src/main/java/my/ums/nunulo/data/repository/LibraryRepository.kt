@@ -29,11 +29,8 @@ class LibraryRepository(
     val plantCount: Flow<Int> = dao.observeCount()
 
     /** Matches a Plant.id species name to a cited library entry (exact species or a listed synonym). */
-    suspend fun findMatch(scientificName: String): PlantEntity? {
-        // Hybrid names may come back as "Hibiscus × rosa-sinensis".
-        val name = scientificName.replace("×", " ").replace(Regex("\\s+"), " ").trim()
-        return dao.findByScientificName(name)
-    }
+    suspend fun findMatch(scientificName: String): PlantEntity? =
+        dao.findByScientificName(normalizeSpeciesName(scientificName))
 
     /** All library plants keyed by id, for showing names next to sightings. */
     suspend fun plantsById(): Map<Long, PlantEntity> = dao.allPlants().associateBy { it.id }

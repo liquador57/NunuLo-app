@@ -108,6 +108,10 @@ data class PlantUpsert(
     val warnings: String?,
     @SerialName("is_sensitive") val isSensitive: Boolean,
     @SerialName("is_sample") val isSample: Boolean,
+    // No defaults: the serializer skips default values, and a cleared field must still be sent as null.
+    @SerialName("primary_image_url") val primaryImageUrl: String?,
+    @SerialName("image_credit") val imageCredit: String?,
+    val synonyms: String?,
 )
 
 @Serializable

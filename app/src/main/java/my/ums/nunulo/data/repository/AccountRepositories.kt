@@ -11,6 +11,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.data.remote.ExportRow
+import my.ums.nunulo.data.remote.LookAlikeDto
 import my.ums.nunulo.data.remote.NewCitation
 import my.ums.nunulo.data.remote.NewLookAlike
 import my.ums.nunulo.data.remote.NewPlantCitation
@@ -39,32 +40,55 @@ class AdminRepository(private val supabase: SupabaseClient) {
         else supabase.from("verified_plants").update(plant) { filter { eq("id", id) } }
     }
 
+    /** Refused by the database if the plant has sightings, claims or reviews. */
+    suspend fun deletePlant(id: Long): Result<Unit> = runCatching {
+        supabase.postgrest.rpc("delete_plant", buildJsonObject { put("p_id", id) })
+    }
+
     suspend fun addLookAlike(item: NewLookAlike): Result<Unit> = runCatching {
         supabase.from("look_alikes").insert(item)
+    }
+
+    suspend fun lookAlikes(plantId: Long): Result<List<LookAlikeDto>> = runCatching {
+        supabase.from("look_alikes").select { filter { eq("plant_id", plantId) } }.decodeList<LookAlikeDto>()
+    }
+
+    suspend fun updateLookAlike(id: Long, item: NewLookAlike): Result<Unit> = runCatching {
+        supabase.from("look_alikes").update(item) { filter { eq("id", id) } }
+    }
+
+    suspend fun deleteLookAlike(id: Long): Result<Unit> = runCatching {
+        supabase.from("look_alikes").delete { filter { eq("id", id) } }
     }
 
     suspend fun citations(): Result<List<CitationDto>> = runCatching {
         supabase.from("source_citations").select { order("author", Order.ASCENDING) }.decodeList<CitationDto>()
     }
 
-    suspend fun linkedCitationIds(plantId: Long): Result<Set<Long>> = runCatching {
+    /** The plant's linked sources: citation id → page. */
+    suspend fun linkedCitations(plantId: Long): Result<Map<Long, String?>> = runCatching {
         supabase.from("plant_citations").select { filter { eq("plant_id", plantId) } }
-            .decodeList<PlantCitationDto>().map { it.citationId }.toSet()
+            .decodeList<PlantCitationDto>().associate { it.citationId to it.page }
     }
 
     suspend fun addCitation(citation: NewCitation): Result<CitationDto> = runCatching {
         supabase.from("source_citations").insert(citation) { select() }.decodeSingle<CitationDto>()
     }
 
-    /** Makes the plant's citation links exactly [citationIds]. */
-    suspend fun setPlantCitations(plantId: Long, citationIds: Set<Long>): Result<Unit> = runCatching {
-        val current = linkedCitationIds(plantId).getOrThrow()
-        val removed = current - citationIds
+    /** Makes the plant's citation links exactly [pages] (citation id → page). */
+    suspend fun setPlantCitations(plantId: Long, pages: Map<Long, String?>): Result<Unit> = runCatching {
+        val current = linkedCitations(plantId).getOrThrow()
+        val removed = current.keys - pages.keys
         if (removed.isNotEmpty()) supabase.from("plant_citations").delete {
             filter { eq("plant_id", plantId); isIn("citation_id", removed.toList()) }
         }
-        val added = citationIds - current
-        if (added.isNotEmpty()) supabase.from("plant_citations").insert(added.map { NewPlantCitation(plantId, it, null) })
+        val added = pages.keys - current.keys
+        if (added.isNotEmpty()) supabase.from("plant_citations").insert(added.map { NewPlantCitation(plantId, it, pages[it]) })
+        (pages.keys intersect current.keys).filter { pages[it] != current[it] }.forEach { id ->
+            supabase.from("plant_citations").update({ set("page", pages[id]) }) {
+                filter { eq("plant_id", plantId); eq("citation_id", id) }
+            }
+        }
     }
 
     /** Confirmed sightings for researchers; blurred points stay blurred in the export. */
