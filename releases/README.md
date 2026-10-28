@@ -1,0 +1,11 @@
+# NunuLo APKs
+
+Signed release builds of the NunuLo Android app (install on Android 8.0 or newer).
+
+| File | Git tag | Contents |
+|---|---|---|
+| `NunuLo-v1.0.0.apk` | `v1.0.0` | Iterations 1–3: offline cited library, Plant.id identification, sightings, expert review, map, badges, export |
+| `NunuLo-v1.0.1.apk` | `v1.0.1` | Security fixes after the penetration test |
+| `NunuLo-v1.1.0.apk` | `v1.1.0` | Iteration 4: full CRUD, Personal Workspace, library filters and local names, admin analytics, push notifications |
+
+Each newer version installs over the older one (same signing key).
