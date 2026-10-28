@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +57,7 @@ import my.ums.nunulo.ui.theme.NunuColors
 
 // ---------------- Admin home ----------------
 
-enum class AdminTab(val label: String) { LIBRARY("Library"), USERS("User roles"), EXPORT("Export") }
+enum class AdminTab(val label: String) { LIBRARY("Library"), SOURCES("Sources"), USERS("User roles"), EXPORT("Export") }
 
 class AdminViewModel(
     private val admin: AdminRepository,
@@ -65,6 +67,8 @@ class AdminViewModel(
     var plants by mutableStateOf<List<PlantEntity>>(emptyList())
         private set
     var users by mutableStateOf<List<ProfileDto>>(emptyList())
+        private set
+    var citations by mutableStateOf<List<CitationDto>>(emptyList())
         private set
     var message by mutableStateOf<String?>(null)
         private set
@@ -96,7 +100,34 @@ class AdminViewModel(
             library.refresh()
             plants = library.plantsById().values.sortedBy { it.localName }
             admin.users().onSuccess { users = it }.onFailure { message = "Could not load users." }
+            admin.citations().onSuccess { citations = it }
         }
+    }
+
+    fun saveCitation(c: CitationDto, author: String, year: String, title: String, journal: String, onDone: () -> Unit) {
+        val y = year.trim().toIntOrNull()
+        if (author.isBlank() || title.isBlank() || y == null || y !in 1800..java.time.LocalDate.now().year) {
+            message = "Enter the author, title and a valid year."
+            return
+        }
+        viewModelScope.launch {
+            admin.updateCitation(c.id, NewCitation(author.trim(), y, title.trim(), journal.trim().takeIf { it.isNotEmpty() }))
+                .onSuccess { message = "Source updated."; onDone(); reloadCitations() }
+                .onFailure { message = "Could not update the source." }
+        }
+    }
+
+    fun deleteCitation(c: CitationDto) {
+        viewModelScope.launch {
+            admin.deleteCitation(c.id)
+                .onSuccess { message = "Source deleted."; reloadCitations() }
+                .onFailure { e -> message = dbMessage(e, "Could not delete the source.") }
+        }
+    }
+
+    private suspend fun reloadCitations() {
+        admin.citations().onSuccess { citations = it }
+        library.refresh()
     }
 
     /** Writes confirmed sightings to a CSV or JSON file and opens the share sheet. */
@@ -142,6 +173,8 @@ private fun toCsv(rows: List<ExportRow>): String {
 @Composable
 fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> Unit, onNewPlant: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    var editing by remember { mutableStateOf<CitationDto?>(null) }
+    var deleting by remember { mutableStateOf<CitationDto?>(null) }
     LaunchedEffect(Unit) { vm.load() }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -150,7 +183,7 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     ) {
         item { ScreenHeader("Admin", onBack = onBack) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 AdminTab.entries.forEach { t -> FilterChip(vm.tab == t, { vm.tab = t }, label = { Text(t.label) }) }
             }
         }
@@ -168,6 +201,7 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
                     PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit") { onEditPlant(p.id) }
                 }
             }
+            AdminTab.SOURCES -> sourcesTab(vm, onEdit = { editing = it }, onDelete = { deleting = it })
             AdminTab.EXPORT -> item {
                 SectionCard {
                     Text("Confirmed sightings for researchers", fontWeight = FontWeight.SemiBold)
@@ -193,5 +227,16 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
             }
         }
     }
+    editing?.let { c ->
+        CitationEditDialog(c, onSave = { a, y, t, j -> vm.saveCitation(c, a, y, t, j) { editing = null } }, onDismiss = { editing = null })
+    }
+    deleting?.let { c ->
+        ConfirmDialog(
+            title = "Delete this source?",
+            text = "${c.author} (${c.year}). ${c.title}",
+            confirm = "Delete",
+            onConfirm = { deleting = null; vm.deleteCitation(c) },
+            onDismiss = { deleting = null },
+        )
+    }
 }
-

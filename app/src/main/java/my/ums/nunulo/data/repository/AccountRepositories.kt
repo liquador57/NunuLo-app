@@ -65,6 +65,15 @@ class AdminRepository(private val supabase: SupabaseClient) {
         supabase.from("source_citations").select { order("author", Order.ASCENDING) }.decodeList<CitationDto>()
     }
 
+    suspend fun updateCitation(id: Long, c: NewCitation): Result<Unit> = runCatching {
+        supabase.from("source_citations").update(c) { filter { eq("id", id) } }
+    }
+
+    /** Refused by the database if a real plant would be left without a source. */
+    suspend fun deleteCitation(id: Long): Result<Unit> = runCatching {
+        supabase.postgrest.rpc("delete_citation", buildJsonObject { put("p_id", id) })
+    }
+
     /** The plant's linked sources: citation id → page. */
     suspend fun linkedCitations(plantId: Long): Result<Map<Long, String?>> = runCatching {
         supabase.from("plant_citations").select { filter { eq("plant_id", plantId) } }
