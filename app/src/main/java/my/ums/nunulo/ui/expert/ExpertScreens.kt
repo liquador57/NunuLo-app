@@ -100,10 +100,25 @@ class ExpertQueueViewModel(
     fun labelClaim(id: Long, label: String) {
         viewModelScope.launch { reviews.labelClaim(id, label).onFailure { error = "Could not save the label." }; load() }
     }
+
+    /** Deletes spam, duplicates or a submission whose source withdrew consent. */
+    fun deleteItem(kind: String, id: Long) {
+        viewModelScope.launch { reviews.deleteCommunityItem(kind, id).onFailure { error = "Could not delete it." }; load() }
+    }
 }
 
 @Composable
 fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighting: (Long) -> Unit) {
+    var toDelete by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    toDelete?.let { (kind, id) ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { toDelete = null },
+            title = { Text(if (kind == "name") "Delete this local name?" else "Delete this claim?") },
+            text = { Text("Use this for spam, duplicates, or when the person who shared it withdraws consent. It cannot be undone.") },
+            confirmButton = { TextButton(onClick = { toDelete = null; vm.deleteItem(kind, id) }) { Text("Delete", color = NunuColors.Danger) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
+        )
+    }
     LaunchedEffect(Unit) { vm.load() }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -153,6 +168,7 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighti
                             DecisionButton("Approve", NunuColors.Primary, Modifier.weight(1f)) { vm.reviewName(n.id, true) }
                             DecisionButton("Reject", NunuColors.Danger, Modifier.weight(1f)) { vm.reviewName(n.id, false) }
                         }
+                        TextButton(onClick = { toDelete = "name" to n.id }) { Text("Delete", color = NunuColors.Danger) }
                     }
                 }
             }
@@ -171,6 +187,7 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighti
                             DecisionButton("Needs research", NunuColors.Warning, Modifier.weight(1f)) { vm.labelClaim(c.id, "needs_research") }
                             DecisionButton("Reject", NunuColors.Danger, Modifier.weight(1f)) { vm.labelClaim(c.id, "rejected") }
                         }
+                        TextButton(onClick = { toDelete = "claim" to c.id }) { Text("Delete", color = NunuColors.Danger) }
                     }
                 }
             }

@@ -118,6 +118,7 @@ fun NunuLoNavHost() {
     // Badges: refresh on resume and every minute while the app is open.
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         appVm.refreshBadges()
+        appVm.refreshLibraryIfFailed()
         onPauseOrDispose {}
     }
     LaunchedEffect(Unit) {
@@ -267,7 +268,7 @@ fun NunuLoNavHost() {
                 ExpertReviewScreen(vm, onBack = { nav.popBackStack() })
             }
             composable(Routes.ADMIN) {
-                val vm: AdminViewModel = viewModel { AdminViewModel(container.adminRepository, container.libraryRepository) }
+                val vm: AdminViewModel = viewModel { AdminViewModel(container.adminRepository, container.libraryRepository, container.authRepository.currentUserId()) }
                 AdminScreen(
                     vm, onBack = { nav.popBackStack() },
                     onEditPlant = { nav.navigate(Routes.adminPlant(it)) },

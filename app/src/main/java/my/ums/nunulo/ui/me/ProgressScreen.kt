@@ -104,17 +104,17 @@ fun ProgressScreen(vm: ProgressViewModel, onBack: () -> Unit) {
             }
         }
 
-        item { Text("TOP CONTRIBUTORS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary) }
+        item { Text("TOP CONTRIBUTORS · BY POINTS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary) }
         item {
             SectionCard {
                 if (p.leaders.isEmpty()) Text("No contributors yet.", color = NunuColors.TextSecondary)
                 p.leaders.forEachIndexed { i, l ->
-                    val me = l.userId == p.myUserId
+                    val me = l.userId != null && l.userId == p.myUserId
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("${i + 1}", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
                         Text(if (me) "${l.displayName} (you)" else l.displayName,
                             fontWeight = if (me) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
-                        Text("${l.confirmed} confirmed · ${l.points} pts", color = NunuColors.TextSecondary, fontSize = 13.sp)
+                        Text("${l.points} pts · ${l.confirmed} confirmed", color = NunuColors.TextSecondary, fontSize = 13.sp)
                     }
                 }
             }

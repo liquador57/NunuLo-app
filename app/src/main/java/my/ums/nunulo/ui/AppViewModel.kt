@@ -19,6 +19,15 @@ data class SessionUi(
     val profile: ProfileDto? = null,
 )
 
+/**
+ * Offline start with an expired token: the SDK cannot refresh it and reports RefreshFailure, but the session is still
+ * stored and the SDK keeps retrying. The user stays signed in so offline sightings still work.
+ */
+internal fun offlineSession(status: SessionStatus, previous: SessionUi): SessionUi? = when (status) {
+    is SessionStatus.RefreshFailure -> previous.copy(loading = false, signedIn = true)
+    else -> null
+}
+
 /** App-wide state: who is signed in, and whether the offline library is synced. */
 class AppViewModel(
     private val auth: AuthRepository,
@@ -75,7 +84,8 @@ class AppViewModel(
                             loading = false, signedIn = true,
                             profile = auth.profile().getOrNull() ?: _session.value.profile,
                         )
-                        workspace.sync()
+                        // Don't hold up the session collector with network calls.
+                        viewModelScope.launch { workspace.sync() }
                         refreshBadges()
                     }
                     is SessionStatus.NotAuthenticated -> {
@@ -83,6 +93,7 @@ class AppViewModel(
                         // Expired or revoked session: the old account's bookmarks must not stay on the phone.
                         workspace.wipeIfAccountData()
                     }
+                    is SessionStatus.RefreshFailure -> _session.value = offlineSession(status, _session.value)!!
                     else -> Unit
                 }
             }
@@ -94,9 +105,17 @@ class AppViewModel(
         if (_syncing.value) return
         viewModelScope.launch {
             _syncing.value = true
-            _syncError.value = library.refresh().isFailure
+            // A failed first download (e.g. a DNS hiccup at start-up) is retried instead of leaving the library empty.
+            _syncError.value = my.ums.nunulo.data.repository.retrying(listOf(3_000L, 10_000L, 30_000L)) {
+                library.refresh().getOrThrow()
+            }.isFailure
             _syncing.value = false
         }
+    }
+
+    /** On returning to the app: try again if the last library download failed. */
+    fun refreshLibraryIfFailed() {
+        if (_syncError.value || plantCount.value == 0) refreshLibrary()
     }
 
     fun reloadProfile() {

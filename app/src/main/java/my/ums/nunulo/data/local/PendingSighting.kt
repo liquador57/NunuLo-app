@@ -30,6 +30,10 @@ data class PendingSightingEntity(
     val uploadedPath: String? = null,
     /** Account that logged it, so it is never uploaded under someone else who signs in later. */
     val ownerId: String? = null,
+    /** Set once the sighting row exists on the server, so a retry never inserts it twice. */
+    val serverSightingId: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val nameSaved: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "0") val claimSaved: Boolean = false,
 )
 
 @Dao

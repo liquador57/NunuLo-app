@@ -123,37 +123,50 @@ class SightingRepository(
         return allDone
     }
 
+    /**
+     * Uploads one queued sighting step by step (photo, sighting, local name, claim). Each finished step is saved on
+     * the queued row straight away, so if a later step fails the retry carries on instead of inserting a duplicate.
+     */
     private suspend fun uploadOne(item: PendingSightingEntity, uid: String) {
         val photo = File(item.photoPath)
         var current = item
-        if (current.uploadedPath == null) {
-            val path = "$uid/sighting_${item.createdAt}.jpg"
-            supabase.storage.from(PHOTO_BUCKET).upload(path, ImageEncoder.jpeg(photo)) { upsert = true }
-            current = current.copy(uploadedPath = path)
+        for (step in remainingUploadSteps(current)) {
+            current = when (step) {
+                UploadStep.PHOTO -> {
+                    val path = "$uid/sighting_${item.createdAt}.jpg"
+                    supabase.storage.from(PHOTO_BUCKET).upload(path, ImageEncoder.jpeg(photo)) { upsert = true }
+                    current.copy(uploadedPath = path)
+                }
+                UploadStep.SIGHTING -> {
+                    val sighting = supabase.from("sightings").insert(
+                        NewSighting(
+                            plantId = current.plantId,
+                            latitude = current.latitude,
+                            longitude = current.longitude,
+                            locationName = current.district,
+                            blurLocation = current.blurLocation,
+                            imagePath = current.uploadedPath!!,
+                            apiSpecies = current.apiSpecies,
+                            apiConfidence = current.apiConfidence,
+                        )
+                    ) { select() }.decodeSingle<SightingRow>()
+                    current.copy(serverSightingId = sighting.id)
+                }
+                UploadStep.NAME -> {
+                    supabase.from("name_variants").insert(
+                        NewNameVariant(current.plantId!!, current.serverSightingId!!, current.localName!!, current.district,
+                            current.sourcePerson, current.consentGiven)
+                    )
+                    current.copy(nameSaved = true)
+                }
+                UploadStep.CLAIM -> {
+                    supabase.from("community_claims").insert(
+                        NewClaim(current.plantId, current.serverSightingId!!, current.claimText!!, current.sourcePerson, current.consentGiven)
+                    )
+                    current.copy(claimSaved = true)
+                }
+            }
             dao.update(current)
-        }
-        val sighting = supabase.from("sightings").insert(
-            NewSighting(
-                plantId = current.plantId,
-                latitude = current.latitude,
-                longitude = current.longitude,
-                locationName = current.district,
-                blurLocation = current.blurLocation,
-                imagePath = current.uploadedPath!!,
-                apiSpecies = current.apiSpecies,
-                apiConfidence = current.apiConfidence,
-            )
-        ) { select() }.decodeSingle<SightingRow>()
-
-        if (current.plantId != null && current.localName != null) {
-            supabase.from("name_variants").insert(
-                NewNameVariant(current.plantId, sighting.id, current.localName, current.district, current.sourcePerson, current.consentGiven)
-            )
-        }
-        if (current.claimText != null) {
-            supabase.from("community_claims").insert(
-                NewClaim(current.plantId, sighting.id, current.claimText, current.sourcePerson, current.consentGiven)
-            )
         }
         dao.delete(current)
         photo.delete()

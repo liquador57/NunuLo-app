@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingSightingEntity::class, SavedItemEntity::class, SearchEntity::class,
         NameVariantEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class NunuLoDatabase : RoomDatabase() {
@@ -50,6 +50,13 @@ abstract class NunuLoDatabase : RoomDatabase() {
                                 "plantId INTEGER NOT NULL, localName TEXT NOT NULL, district TEXT, sourcePerson TEXT)"
                         )
                         db.execSQL("CREATE INDEX IF NOT EXISTS index_name_variants_plantId ON name_variants (plantId)")
+                    }
+                }, object : Migration(7, 8) {
+                    // Upload progress per queued sighting (stops duplicate sightings on retry).
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN serverSightingId INTEGER")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN nameSaved INTEGER NOT NULL DEFAULT 0")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN claimSaved INTEGER NOT NULL DEFAULT 0")
                     }
                 })
                 .fallbackToDestructiveMigration(dropAllTables = true)

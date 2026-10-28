@@ -62,6 +62,8 @@ enum class AdminTab(val label: String) { LIBRARY("Library"), ANALYTICS("Analytic
 class AdminViewModel(
     private val admin: AdminRepository,
     private val library: LibraryRepository,
+    /** The signed-in admin, to warn before they change their own role. */
+    val myUserId: String? = null,
 ) : ViewModel() {
     var tab by mutableStateOf(AdminTab.LIBRARY)
     var plants by mutableStateOf<List<PlantEntity>>(emptyList())
@@ -158,7 +160,7 @@ class AdminViewModel(
         viewModelScope.launch {
             admin.setRole(user.id, role)
                 .onSuccess { message = "${user.displayName} is now $role." }
-                .onFailure { message = "Could not change the role." }
+                .onFailure { e -> message = dbMessage(e, "Could not change the role.") }
             load()
         }
     }
@@ -178,6 +180,7 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     val context = androidx.compose.ui.platform.LocalContext.current
     var editing by remember { mutableStateOf<CitationDto?>(null) }
     var deleting by remember { mutableStateOf<CitationDto?>(null) }
+    var roleChange by remember { mutableStateOf<Pair<ProfileDto, String>?>(null) }
     LaunchedEffect(Unit) { vm.load() }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -224,7 +227,7 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
                     Text("${u.reputationPoints} points", color = NunuColors.TextSecondary, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("citizen", "expert", "admin").forEach { r ->
-                            FilterChip(u.role == r, { if (u.role != r) vm.setRole(u, r) }, label = { Text(r.replaceFirstChar { it.uppercase() }) })
+                            FilterChip(u.role == r, { if (u.role != r) roleChange = u to r }, label = { Text(r.replaceFirstChar { it.uppercase() }) })
                         }
                     }
                 }
@@ -233,6 +236,17 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     }
     editing?.let { c ->
         CitationEditDialog(c, onSave = { a, y, t, j -> vm.saveCitation(c, a, y, t, j) { editing = null } }, onDismiss = { editing = null })
+    }
+    roleChange?.let { (u, r) ->
+        ConfirmDialog(
+            title = "Make ${u.displayName} ${r.replaceFirstChar { it.uppercase() }}?",
+            text = if (u.role == "admin" && r != "admin") "They will lose access to the admin screens." +
+                (if (u.id == vm.myUserId) " This is your own account." else "")
+            else "They will get the ${r} screens the next time they open the app.",
+            confirm = "Change role",
+            onConfirm = { roleChange = null; vm.setRole(u, r) },
+            onDismiss = { roleChange = null },
+        )
     }
     deleting?.let { c ->
         ConfirmDialog(

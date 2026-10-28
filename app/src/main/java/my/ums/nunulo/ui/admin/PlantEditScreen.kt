@@ -224,7 +224,7 @@ class PlantEditViewModel(
 internal fun dbMessage(e: Throwable, fallback: String): String {
     val known = listOf(
         "This plant has sightings", "A plant would be left without a source", "Only admins",
-        "Only your own pending sightings",
+        "Only your own pending sightings", "The app needs at least one admin",
     )
     val msg = e.message.orEmpty()
     return msg.lineSequence().firstOrNull { line -> known.any { it in line } }?.trim() ?: fallback

@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.data.repository.FieldLimits
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,6 +69,7 @@ class LogSightingViewModel(
     }
 
     fun submit(onDone: () -> Unit) {
+        if (saving) return // a double tap must not queue the sighting twice
         val point = geo
         error = when {
             point == null -> "A GPS location is needed to log a sighting. Allow location and try again."
@@ -133,16 +135,16 @@ fun LogSightingScreen(vm: LogSightingViewModel, onBack: () -> Unit, onDone: () -
             }
         }
 
-        OutlinedTextField(vm.district, { vm.district = it }, label = { Text("District or village (optional)") },
+        OutlinedTextField(vm.district, { vm.district = it.take(FieldLimits.DISTRICT) }, label = { Text("District or village (optional)") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         if (plant != null) {
-            OutlinedTextField(vm.localName, { vm.localName = it }, label = { Text("Local name you know (optional)") },
+            OutlinedTextField(vm.localName, { vm.localName = it.take(FieldLimits.LOCAL_NAME) }, label = { Text("Local name you know (optional)") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
         }
 
         SectionCard {
             Text("Who shared this knowledge?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            OutlinedTextField(vm.sourcePerson, { vm.sourcePerson = it }, placeholder = { Text("e.g. grandmother, Kg. Tikolod") },
+            OutlinedTextField(vm.sourcePerson, { vm.sourcePerson = it.take(FieldLimits.SOURCE_PERSON) }, placeholder = { Text("e.g. grandmother, Kg. Tikolod") },
                 singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -156,7 +158,7 @@ fun LogSightingScreen(vm: LogSightingViewModel, onBack: () -> Unit, onDone: () -
             }
         }
 
-        OutlinedTextField(vm.claim, { vm.claim = it }, label = { Text("Traditional use you have heard (optional)") },
+        OutlinedTextField(vm.claim, { vm.claim = it.take(FieldLimits.CLAIM) }, label = { Text("Traditional use you have heard (optional)") },
             minLines = 2, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Unverified claim", NunuColors.WarningSoft, NunuColors.Warning)

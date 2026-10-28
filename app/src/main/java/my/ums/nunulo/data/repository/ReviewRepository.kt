@@ -78,6 +78,14 @@ class ReviewRepository(private val supabase: SupabaseClient) {
     }
 
     /** label: "unverified", "needs_research" or "rejected". Claims are never published as advice. */
+    /** Deletes a submitted local name ("name") or claim ("claim"); experts and admins only. */
+    suspend fun deleteCommunityItem(kind: String, id: Long): Result<Unit> = runCatching {
+        supabase.postgrest.rpc("delete_community_item", buildJsonObject {
+            put("p_kind", kind)
+            put("p_id", id)
+        })
+    }
+
     suspend fun labelClaim(id: Long, label: String): Result<Unit> = runCatching {
         supabase.postgrest.rpc("label_claim", buildJsonObject {
             put("p_id", id)

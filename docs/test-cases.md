@@ -127,6 +127,19 @@ Expected values were worked out by hand from the live data (7 sightings, 8 revie
 | C42 | Citizen registers a token last used by someone else (shared phone) | Token reassigned to the citizen | CHANGED 0 (no error) | Pass |
 | A13 | Guest registers a token | Blocked | BLOCKED: permission denied | Pass |
 
+## Must-fixes from the verification run (29 Oct 2026)
+
+| ID | Fix | Test | Result |
+|---|---|---|---|
+| TC-MF-01 | Upload retry never inserts a sighting twice (steps recorded on the queued row) | `MustFixesTest` (5 cases on `remainingUploadSteps`) | Pass |
+| TC-MF-02 | Form text limits match the database (district 80, local name 80, source person 120, claim 1000) | `MustFixesTest.formLimitsMatchDatabase` | Pass |
+| TC-MF-03 | Offline start with an expired token keeps the user signed in | `OfflineSessionTest` (2 cases) | Pass |
+| TC-MF-04 | Leaderboard ranks by points | SQL: definition orders by points | Pass |
+| TC-MF-05 | The last admin cannot be demoted; promotions still work | pentest X15 BLOCKED, X17 CHANGED 1 | Pass |
+| TC-MF-06 | Library download retried after a failure (3 s, 10 s, 30 s) and again on return to the app | `MustFixesTest.retrying*` (2 cases) | Pass |
+| TC-MF-07 | Experts and admins can delete a local name or claim; citizens cannot | pentest C43 BLOCKED, X16/X18 allowed | Pass |
+| TC-MF-08 | Room v7 → v8 migration keeps the library | Installed over v1.1.0 on the emulator | Pass |
+
 ### Unit tests
 
 | Test class | Cases | Result |
@@ -136,3 +149,5 @@ Expected values were worked out by hand from the live data (7 sightings, 8 revie
 | `WorkspaceMergeTest` (bookmark sync rules) | 6 | 6/6 pass |
 | `LibraryFilterTest` (category, part, ailment filters) | 6 | 6/6 pass |
 | `AnalyticsFormatTest` (turnaround and percentage display) | 6 | 6/6 pass |
+| `ReviewFixesTest` (code-review fixes) | 6 | 6/6 pass |
+| `MustFixesTest` + `OfflineSessionTest` (must-fixes) | 10 | 10/10 pass |
