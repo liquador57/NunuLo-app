@@ -43,4 +43,10 @@ interface PendingSightingDao {
 
     @Query("SELECT COUNT(*) FROM pending_sightings")
     fun observeCount(): Flow<Int>
+
+    @Query("SELECT * FROM pending_sightings ORDER BY createdAt")
+    fun observeAll(): Flow<List<PendingSightingEntity>>
+
+    @Query("SELECT * FROM pending_sightings WHERE id = :id")
+    suspend fun byId(id: Long): PendingSightingEntity?
 }

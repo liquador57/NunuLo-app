@@ -48,6 +48,23 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
     var message by mutableStateOf<String?>(null)
         private set
     val pendingUploads = repo.pendingCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val queued = repo.pendingItems.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun withdraw(sightingId: Long) {
+        viewModelScope.launch {
+            repo.withdraw(sightingId)
+                .onSuccess { message = "Sighting withdrawn. 10 points were taken back."; load() }
+                .onFailure { message = "Could not withdraw it. It may already have been reviewed, or you are offline." }
+        }
+    }
+
+    fun discard(localId: Long) {
+        viewModelScope.launch {
+            repo.discardPending(localId)
+                .onSuccess { message = "Queued sighting discarded." }
+                .onFailure { message = "Could not discard it." }
+        }
+    }
 
     fun load() {
         viewModelScope.launch {
@@ -80,7 +97,22 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
 @Composable
 fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
     val pending by vm.pendingUploads.collectAsStateWithLifecycle()
+    val queued by vm.queued.collectAsStateWithLifecycle()
     var retakeId by remember { mutableStateOf<Long?>(null) }
+    var withdrawId by remember { mutableStateOf<Long?>(null) }
+    withdrawId?.let { id ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { withdrawId = null },
+            title = { Text("Withdraw this sighting?") },
+            text = { Text("You lose the 10 points it earned. This cannot be undone.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { withdrawId = null; vm.withdraw(id) }) {
+                    Text("Withdraw", color = NunuColors.Danger)
+                }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { withdrawId = null }) { Text("Cancel") } },
+        )
+    }
     val camera = rememberCamera(
         onPhoto = { file -> retakeId?.let { vm.retake(it, file) } },
         onError = {},
@@ -98,6 +130,19 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
         if (pending > 0) item {
             Callout(Icons.Filled.CloudUpload, "$pending waiting to upload",
                 "They upload automatically when you are back online.", NunuColors.InfoSoft, NunuColors.Info)
+        }
+        items(queued, key = { "q" + it.id }) { q ->
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(q.apiSpecies ?: "Not identified", fontWeight = FontWeight.SemiBold)
+                        Text("Waiting to upload", color = NunuColors.TextSecondary, fontSize = 13.sp)
+                    }
+                    androidx.compose.material3.TextButton(onClick = { vm.discard(q.id) }) {
+                        Text("Discard", color = NunuColors.Danger)
+                    }
+                }
+            }
         }
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
         if (!vm.loading && vm.items.isEmpty() && pending == 0) {
@@ -128,6 +173,11 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
                 }
                 if (s.row.status == "retake_requested") {
                     SecondaryButton("Retake photo", onClick = { retakeId = s.row.id; camera() })
+                }
+                if (s.row.status == "pending") {
+                    androidx.compose.material3.TextButton(onClick = { withdrawId = s.row.id }) {
+                        Text("Withdraw", color = NunuColors.Danger)
+                    }
                 }
             }
         }

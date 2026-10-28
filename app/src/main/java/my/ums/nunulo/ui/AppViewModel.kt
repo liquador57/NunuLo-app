@@ -71,6 +71,16 @@ class AppViewModel(
         }
     }
 
+    /** Saves a new display name; [onResult] gets an error message, or null on success. */
+    fun rename(name: String, onResult: (String?) -> Unit) {
+        my.ums.nunulo.ui.me.validateDisplayName(name)?.let { onResult(it); return }
+        viewModelScope.launch {
+            auth.updateDisplayName(name)
+                .onSuccess { reloadProfile(); onResult(null) }
+                .onFailure { onResult("Could not save your name. Check your connection.") }
+        }
+    }
+
     fun signOut() {
         viewModelScope.launch { auth.signOut() }
     }

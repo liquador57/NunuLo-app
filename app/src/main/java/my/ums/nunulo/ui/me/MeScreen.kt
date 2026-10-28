@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.me
 
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +41,7 @@ fun MeScreen(
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
     onRefreshProfile: () -> Unit,
+    onRename: (name: String, onResult: (String?) -> Unit) -> Unit,
     onMySightings: () -> Unit,
     onProgress: () -> Unit,
     onNotifications: () -> Unit,
@@ -52,6 +54,29 @@ fun MeScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var renameError by remember { mutableStateOf<String?>(null) }
+
+    if (renaming) {
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Your name") },
+            text = {
+                androidx.compose.foundation.layout.Column {
+                    androidx.compose.material3.OutlinedTextField(newName, { newName = it }, singleLine = true,
+                        label = { Text("Display name") }, isError = renameError != null)
+                    renameError?.let { Text(it, color = NunuColors.Danger, fontSize = 13.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRename(newName) { err -> renameError = err; if (err == null) renaming = false }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
+    }
 
     if (confirmDelete) {
         AlertDialog(
@@ -83,7 +108,14 @@ fun MeScreen(
         val profile = session.profile
         if (session.signedIn && profile != null) {
             SectionCard {
-                Text(profile.displayName, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(profile.displayName, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    androidx.compose.material3.IconButton(onClick = {
+                        newName = profile.displayName; renameError = null; renaming = true
+                    }) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Edit, contentDescription = "Edit name")
+                    }
+                }
                 LabelValue("Role", profile.role.replaceFirstChar { it.uppercase() })
                 LabelValue("Points", profile.reputationPoints.toString())
             }

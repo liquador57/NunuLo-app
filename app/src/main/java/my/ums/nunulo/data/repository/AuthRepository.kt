@@ -40,6 +40,11 @@ class AuthRepository(private val supabase: SupabaseClient) {
         supabase.auth.currentSessionOrNull() != null
     }
 
+    suspend fun updateDisplayName(name: String): Result<Unit> = runCatching {
+        val uid = currentUserId() ?: error("Not signed in")
+        supabase.from("profiles").update({ set("display_name", name.trim()) }) { filter { eq("id", uid) } }
+    }
+
     suspend fun signOut(): Result<Unit> = runCatching { supabase.auth.signOut() }
 
     /** Emails a reset link that opens the app (nunulo://auth) on the "new password" screen. */

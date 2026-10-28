@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.sightings
 
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,14 @@ class NotificationsViewModel(private val repo: NotificationRepository) : ViewMod
             repo.markAllRead()
         }
     }
+
+    fun delete(id: Long) {
+        viewModelScope.launch { repo.delete(id).onSuccess { items = items.filterNot { it.id == id } } }
+    }
+
+    fun clearAll() {
+        viewModelScope.launch { repo.clearAll().onSuccess { items = emptyList() } }
+    }
 }
 
 @Composable
@@ -48,13 +57,26 @@ fun NotificationsScreen(vm: NotificationsViewModel, onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
         item { ScreenHeader("Notifications", onBack = onBack) }
+        if (vm.items.isNotEmpty()) item {
+            androidx.compose.material3.TextButton(onClick = vm::clearAll) { Text("Clear all", color = NunuColors.Danger) }
+        }
         if (vm.error) item { Text("Could not load notifications. Check your internet connection.", color = NunuColors.TextSecondary) }
         if (!vm.error && vm.items.isEmpty()) item { Text("No notifications yet.", color = NunuColors.TextSecondary) }
         items(vm.items, key = { it.id }) { n ->
             SectionCard {
-                Text(n.title, fontWeight = if (n.isRead) FontWeight.Medium else FontWeight.Bold)
-                Text(n.message, fontSize = 14.sp)
-                Text(n.createdAt.take(10), color = NunuColors.TextSecondary, fontSize = 12.sp)
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.Top) {
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                        Text(n.title, fontWeight = if (n.isRead) FontWeight.Medium else FontWeight.Bold)
+                        Text(n.message, fontSize = 14.sp)
+                        Text(n.createdAt.take(10), color = NunuColors.TextSecondary, fontSize = 12.sp)
+                    }
+                    androidx.compose.material3.IconButton(onClick = { vm.delete(n.id) }) {
+                        androidx.compose.material3.Icon(
+                            androidx.compose.material.icons.Icons.Filled.Close, contentDescription = "Delete notification",
+                            tint = NunuColors.TextSecondary,
+                        )
+                    }
+                }
             }
         }
     }

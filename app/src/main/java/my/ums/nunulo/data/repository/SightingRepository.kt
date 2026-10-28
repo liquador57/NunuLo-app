@@ -208,6 +208,28 @@ class SightingRepository(
         Unit
     }.onFailure { Log.e(TAG, "Retake upload failed", it) }
 
+    /** Queued sightings not uploaded yet (shown so they can be discarded). */
+    val pendingItems: Flow<List<PendingSightingEntity>> = dao.observeAll()
+
+    /** Withdraws an uploaded sighting that is still pending: the server takes back its +10 points. */
+    suspend fun withdraw(sightingId: Long): Result<Unit> = runCatching {
+        val path = supabase.postgrest.rpc("withdraw_sighting", buildJsonObject { put("p_id", sightingId) })
+            .decodeAs<JsonElement>().jsonPrimitive.content
+        runCatching { supabase.storage.from(PHOTO_BUCKET).delete(path) }
+            .onFailure { Log.w(TAG, "Could not delete withdrawn photo", it) }
+        clearCache()
+    }
+
+    /** Removes a sighting that is still waiting on the phone (nothing was sent to the server). */
+    suspend fun discardPending(localId: Long): Result<Unit> = runCatching {
+        val item = dao.byId(localId) ?: return@runCatching
+        dao.delete(item)
+        withContext(Dispatchers.IO) { File(item.photoPath).delete() }
+        // If the photo was already uploaded, remove it too.
+        item.uploadedPath?.let { p -> runCatching { supabase.storage.from(PHOTO_BUCKET).delete(p) } }
+        Unit
+    }
+
     /** Short-lived link to a private sighting photo (owner, experts and admins only). */
     suspend fun photoUrl(path: String): String? =
         runCatching { supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 30.minutes) }.getOrNull()

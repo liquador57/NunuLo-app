@@ -259,6 +259,7 @@ fun NunuLoNavHost() {
                         appVm.signOut()
                     },
                     onRefreshProfile = appVm::reloadProfile,
+                    onRename = appVm::rename,
                     onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
                     onProgress = { nav.navigate(Routes.PROGRESS) },
                     onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },

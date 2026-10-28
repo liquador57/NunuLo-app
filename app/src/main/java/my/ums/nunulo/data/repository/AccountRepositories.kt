@@ -27,6 +27,15 @@ class NotificationRepository(private val supabase: SupabaseClient) {
         supabase.from("notifications").select { order("created_at", Order.DESCENDING) }.decodeList<NotificationRow>()
     }
 
+    suspend fun delete(id: Long): Result<Unit> = runCatching {
+        supabase.from("notifications").delete { filter { eq("id", id) } }
+    }
+
+    suspend fun clearAll(): Result<Unit> = runCatching {
+        // Row-level security limits this to the signed-in user's own notifications.
+        supabase.from("notifications").delete { filter { gt("id", 0) } }
+    }
+
     suspend fun markAllRead(): Result<Unit> = runCatching {
         supabase.from("notifications").update({ set("is_read", true) }) { filter { eq("is_read", false) } }
     }
