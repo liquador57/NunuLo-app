@@ -9,5 +9,6 @@ Signed release builds of the NunuLo Android app (install on Android 8.0 or newer
 | `NunuLo-v1.1.0.apk` | `v1.1.0` | Iteration 4: full CRUD, Personal Workspace, library filters and local names, admin analytics, push notifications |
 | `NunuLo-v1.1.1.apk` | `v1.1.1` | Fixes from the verification run: no duplicate sightings on retry, stays signed in offline, leaderboard by points, last-admin guard, library download retries, delete for local names and claims |
 | `NunuLo-v1.1.2.apk` | `v1.1.2` | Sign-up confirmation emails return to the app (nunulo://auth) |
+| `NunuLo-v1.1.3.apk` | `v1.1.3` | Role rules: only admins move other users between citizen and expert (never their own role or another admin's); experts add and edit plants, sources and look-alikes but cannot delete them or change roles |
 
 Each newer version installs over the older one (same signing key).
