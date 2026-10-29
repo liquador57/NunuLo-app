@@ -9,6 +9,11 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
 import my.ums.nunulo.BuildConfig
 
+/*
+ * Builds the single Supabase client the whole app shares (created once in the app container and passed to every
+ * repository). The URL and key come from BuildConfig, which reads them from local.properties at build time.
+ */
+
 /** Deep link that sign-up confirmation emails open (add it to Supabase Auth → URL Configuration → Redirect URLs). */
 const val AUTH_REDIRECT = "nunulo://auth"
 /** Password-reset links come back on their own path so the app knows to ask for a new password. */

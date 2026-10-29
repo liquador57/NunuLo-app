@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
+// The app's look: one fixed light colour palette and rounded corner sizes. Screens use NunuColors directly for
+// custom colours; Material components pick them up through NunuLoTheme.
+
 /** Same palette as the Figma prototype's colour variables. */
 object NunuColors {
     val Primary = Color(0xFF1F5A3A)
@@ -27,6 +30,7 @@ object NunuColors {
     val InfoSoft = Color(0xFFE3EDF9)
 }
 
+/** Maps the NunuLo palette onto Material 3's colour roles, so built-in components (buttons, fields) match. */
 private val colors = lightColorScheme(
     primary = NunuColors.Primary,
     onPrimary = Color.White,
@@ -46,6 +50,7 @@ private val colors = lightColorScheme(
     errorContainer = NunuColors.DangerSoft,
 )
 
+/** Wraps the whole app (see MainActivity) so every screen uses the NunuLo colours and shapes. */
 @Composable
 fun NunuLoTheme(content: @Composable () -> Unit) {
     MaterialTheme(

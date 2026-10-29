@@ -9,6 +9,10 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import my.ums.nunulo.ui.NunuLoNavHost
 import my.ums.nunulo.ui.theme.NunuLoTheme
 
+// The app's only Activity: shows the Compose UI (NunuLoNavHost) and handles links that open the app
+// (nunulo://auth sign-in and password-reset links, and taps on push notifications).
+
+/** Single-Activity app: every screen is a Compose destination inside [NunuLoNavHost]. */
 class MainActivity : ComponentActivity() {
     private val container get() = (application as NunuLoApp).container
 

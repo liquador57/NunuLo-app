@@ -188,12 +188,12 @@ Paths are relative to `app/src/main/java/my/ums/nunulo/` unless they start with 
 | Identify (Plant.id) | `ui/identify/IdentifyScreen.kt`, `ui/identify/IdentifyViewModel.kt`, `data/repository/IdentifyRepository.kt`, `data/repository/ImageEncoder.kt`, `ui/components/PhotoCapture.kt`, `data/repository/LocationProvider.kt`, `supabase/functions/identify/index.ts` |
 | Log sighting and offline upload | `ui/sightings/LogSightingScreen.kt`, `data/repository/SightingRepository.kt`, `data/local/PendingSighting.kt`, `work/SightingUploadWorker.kt` |
 | My sightings and retake | `ui/sightings/MySightingsScreen.kt`, `data/repository/SightingRepository.kt` |
-| Notifications | `ui/sightings/NotificationsScreen.kt`, `data/repository/AccountRepositories.kt` (`NotificationRepository`) |
-| Map | `ui/map/MapScreen.kt`, `data/repository/CommunityRepositories.kt` (`MapRepository`), `data/remote/Iteration3Dtos.kt` |
-| Badges and leaderboard | `ui/me/ProgressScreen.kt`, `data/repository/CommunityRepositories.kt` (`ProgressRepository`) |
+| Notifications | `ui/sightings/NotificationsScreen.kt`, `data/repository/NotificationRepository.kt` |
+| Map | `ui/map/MapScreen.kt`, `data/repository/MapRepository.kt`, `data/remote/SightingDtos.kt` (`PublicSighting`) |
+| Badges and leaderboard | `ui/me/ProgressScreen.kt`, `data/repository/ProgressRepository.kt` |
 | Me, sign out, delete account | `ui/me/MeScreen.kt`, `data/repository/AuthRepository.kt`, `supabase/functions/delete-account/index.ts` |
-| Expert review | `ui/expert/ExpertScreens.kt`, `data/repository/ReviewRepository.kt` |
-| Admin: library editing, roles, export | `ui/admin/AdminScreens.kt`, `data/repository/AccountRepositories.kt` (`AdminRepository`) |
-| Admin: Plant.id credits card | `ui/admin/AdminScreens.kt` (`AdminViewModel.load`, `AdminScreen`), `data/repository/AccountRepositories.kt` (`plantIdUsage`), `data/remote/Iteration3Dtos.kt` (`PlantIdUsage`), `supabase/functions/plant-id-usage/index.ts` |
+| Expert review | `ui/expert/ExpertQueueScreen.kt`, `ExpertReviewScreen.kt` (+ their ViewModels), `data/repository/ReviewRepository.kt` |
+| Admin: library editing, roles, export | `ui/admin/AdminScreens.kt`, `data/repository/AdminRepository.kt` |
+| Admin: Plant.id credits card | `ui/admin/AdminScreens.kt` (`AdminViewModel.load`, `AdminScreen`), `data/repository/AdminRepository.kt` (`plantIdUsage`), `data/remote/AdminDtos.kt` (`PlantIdUsage`), `supabase/functions/plant-id-usage/index.ts` |
 | Server rules (quota, map, retake, progress, synonyms) | `supabase/migrations/iteration3_backend_hardening.sql`, `supabase/migrations/iteration3_photos_synonyms.sql` |
 | Shared UI and theme | `ui/components/Components.kt`, `ui/theme/Theme.kt` |

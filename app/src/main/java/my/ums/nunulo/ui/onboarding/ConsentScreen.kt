@@ -7,9 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
@@ -23,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import my.ums.nunulo.ui.components.Callout
@@ -31,9 +31,13 @@ import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
+// First screen on a new install. The user must tick both boxes before continuing; NunuLoNavHost then records the
+// acceptance in ConsentStore so this screen is never shown again on this device.
+
 /** First-launch safety notice and knowledge-holder consent (shown once per device). */
 @Composable
 fun ConsentScreen(onAccept: () -> Unit) {
+    // rememberSaveable keeps the ticks when the screen is rotated.
     var notAdvice by rememberSaveable { mutableStateOf(false) }
     var credit by rememberSaveable { mutableStateOf(false) }
 
@@ -65,13 +69,16 @@ fun ConsentScreen(onAccept: () -> Unit) {
     }
 }
 
+/** One checkbox with its sentence. */
 @Composable
 private fun ConsentRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         // The whole row is the tap target, not just the small box.
-        modifier = Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
             .padding(vertical = 10.dp),
     ) {
         Checkbox(checked = checked, onCheckedChange = null)

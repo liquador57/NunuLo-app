@@ -1,5 +1,6 @@
 package my.ums.nunulo.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Entity
@@ -9,7 +10,13 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
-/** A sighting saved on the phone, waiting to be uploaded when the phone is online. */
+/*
+ * The offline upload queue for sightings. A sighting logged without signal is saved here first; SightingRepository
+ * uploads it later and deletes the row once every part is on the server. The progress columns let an interrupted
+ * upload resume where it stopped instead of creating duplicates.
+ */
+
+/** Table `pending_sightings`: a sighting saved on the phone, waiting to be uploaded when the phone is online. */
 @Entity(tableName = "pending_sightings")
 data class PendingSightingEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -32,16 +39,20 @@ data class PendingSightingEntity(
     val ownerId: String? = null,
     /** Set once the sighting row exists on the server, so a retry never inserts it twice. */
     val serverSightingId: Long? = null,
-    @androidx.room.ColumnInfo(defaultValue = "0") val nameSaved: Boolean = false,
-    @androidx.room.ColumnInfo(defaultValue = "0") val claimSaved: Boolean = false,
+    /** Set once the suggested local name is saved; the default matches Migration(7, 8). */
+    @ColumnInfo(defaultValue = "0") val nameSaved: Boolean = false,
+    /** Set once the community claim is saved; the default matches Migration(7, 8). */
+    @ColumnInfo(defaultValue = "0") val claimSaved: Boolean = false,
 )
 
+/** Reads and writes the upload queue. An interface is enough here: Room generates every function. */
 @Dao
 interface PendingSightingDao {
     @Insert suspend fun insert(item: PendingSightingEntity): Long
     @Update suspend fun update(item: PendingSightingEntity)
     @Delete suspend fun delete(item: PendingSightingEntity)
 
+    /** Oldest first, so sightings upload in the order they were logged. */
     @Query("SELECT * FROM pending_sightings ORDER BY createdAt")
     suspend fun all(): List<PendingSightingEntity>
 

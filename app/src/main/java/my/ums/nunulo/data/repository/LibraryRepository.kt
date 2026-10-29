@@ -2,14 +2,13 @@ package my.ums.nunulo.data.repository
 
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.flow.Flow
 import my.ums.nunulo.data.local.CitationEntity
 import my.ums.nunulo.data.local.LibraryDao
-import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.postgrest.rpc
 import my.ums.nunulo.data.local.LookAlikeEntity
 import my.ums.nunulo.data.local.NameVariantEntity
-import my.ums.nunulo.data.remote.PublicNameDto
 import my.ums.nunulo.data.local.PlantCitation
 import my.ums.nunulo.data.local.PlantCitationEntity
 import my.ums.nunulo.data.local.PlantEntity
@@ -17,6 +16,10 @@ import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.data.remote.LookAlikeDto
 import my.ums.nunulo.data.remote.PlantCitationDto
 import my.ums.nunulo.data.remote.PlantDto
+import my.ums.nunulo.data.remote.PublicNameDto
+
+// Repository layer for the verified plant library: screens observe Room (offline copy) and refresh()
+// replaces that copy with the latest data downloaded from Supabase.
 
 /**
  * The verified library. Screens always read from Room (works offline);
@@ -40,6 +43,10 @@ class LibraryRepository(
     /** All library plants keyed by id, for showing names next to sightings. */
     suspend fun plantsById(): Map<Long, PlantEntity> = dao.allPlants().associateBy { it.id }
 
+    /**
+     * Downloads the whole library (plants, look-alikes, sources, links, approved local names) and replaces the
+     * Room copy in one go. Returns the number of plants. If any download fails, Room is left unchanged.
+     */
     suspend fun refresh(): Result<Int> = runCatching {
         val plants = supabase.from("verified_plants").select().decodeList<PlantDto>()
         val lookAlikes = supabase.from("look_alikes").select().decodeList<LookAlikeDto>()
@@ -53,14 +60,19 @@ class LibraryRepository(
                     commonName = it.commonName, family = it.family, category = it.category,
                     partUsed = it.partUsed, preparation = it.preparation,
                     illnessTreated = it.illnessTreated, warnings = it.warnings,
-                    imageUrl = it.primaryImageUrl, imageCredit = it.imageCredit, synonyms = it.synonyms, isSensitive = it.isSensitive, isSample = it.isSample,
-                    ailmentTags = it.ailmentTags,
+                    imageUrl = it.primaryImageUrl, imageCredit = it.imageCredit, synonyms = it.synonyms,
+                    isSensitive = it.isSensitive, isSample = it.isSample, ailmentTags = it.ailmentTags,
                 )
             },
             lookAlikes = lookAlikes.map { LookAlikeEntity(it.id, it.plantId, it.name, it.isToxic, it.feature) },
             citations = citations.map { CitationEntity(it.id, it.author, it.year, it.title, it.journalOrDoi) },
             plantCitations = links.map { PlantCitationEntity(it.plantId, it.citationId, it.page) },
-            names = names.map { NameVariantEntity(plantId = it.plantId, localName = it.localName, district = it.district, sourcePerson = it.sourcePerson) },
+            names = names.map {
+                NameVariantEntity(
+                    plantId = it.plantId, localName = it.localName, district = it.district,
+                    sourcePerson = it.sourcePerson,
+                )
+            },
         )
         plants.size
     }

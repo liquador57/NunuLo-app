@@ -38,14 +38,16 @@ Plant photos are hot-linked from Wikimedia Commons; each plant stores its author
 ```
 app/src/main/java/my/ums/nunulo/
   AppContainer.kt          shared objects (Supabase, Room, repositories)
-  data/remote/             Supabase client and DTOs
-  data/local/              Room entities, DAO, database
-  data/repository/         Library sync + matching, auth, identification, location, consent
-  ui/                      Compose screens + ViewModels (onboarding, auth, home, library, identify, map,
-                           sightings, expert, admin, me)
+  data/remote/             Supabase client and DTOs, grouped by feature (Library, Sighting, Account, Admin)
+  data/local/              Room entities, DAOs, database (offline library, sighting queue, workspace)
+  data/repository/         one repository per area + pure-Kotlin rule files (unit-tested)
+  ui/                      Compose screens + ViewModels, one folder per feature
+  work/, push/             background upload (WorkManager), push notifications (FCM)
 supabase/functions/        Edge Function source (deployed copies)
-supabase/migrations/       SQL applied in Iteration 3
+supabase/migrations/       SQL applied in Iterations 3-4
 ```
+How the code fits together, design trade-offs and "what if" answers: `docs/CODE-GUIDE.md`.
+The backend (tables, security rules, server functions): `docs/backend-guide.md`.
 
 ## Backend (Supabase project "NunuLo", region ap-southeast-1)
 - Library tables: `verified_plants`, `source_citations`, `plant_citations`, `look_alikes` (public read, admin write)
@@ -69,6 +71,7 @@ The library has 24 cited plants (none marked sample). Each has `ailment_tags` fo
    edit display name, delete notifications), Personal Workspace (bookmarks with field notes, search history, offline
    with sync), library filters (type, part used, ailment) and approved local names, admin analytics (review turnaround,
    AI-vs-expert agreement), expert alerts and FCM push, unread badges.
+5. **Done (v1.2.0):** readability release: same behaviour, simpler and commented code, code guide and backend guide.
 
 ## Tests
 - Unit tests: `./gradlew.bat :app:testDebugUnitTest` (name matching, filters, bookmark sync rules, validation, analytics).

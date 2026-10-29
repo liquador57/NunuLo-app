@@ -4,8 +4,13 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** Offline copy of the verified library, synced from Supabase. */
+/*
+ * Room tables for the offline copy of the verified plant library. The whole library is downloaded from Supabase and
+ * stored on the phone so users can browse plants, look-alikes and citations in the field without a signal.
+ * The phone never edits these tables itself; LibraryDao.replaceAll overwrites them on every sync.
+ */
 
+/** Table `plants`: one verified medicinal plant (copy of Supabase `verified_plants`). */
 @Entity(tableName = "plants")
 data class PlantEntity(
     @PrimaryKey val id: Long,
@@ -29,6 +34,7 @@ data class PlantEntity(
     val ailmentTags: String? = null,
 )
 
+/** Table `look_alikes`: a plant that can be mistaken for a library plant. Indexed by plantId for the profile page. */
 @Entity(tableName = "look_alikes", indices = [Index("plantId")])
 data class LookAlikeEntity(
     @PrimaryKey val id: Long,
@@ -38,6 +44,7 @@ data class LookAlikeEntity(
     val feature: String?,
 )
 
+/** Table `citations`: a published source (book, paper) that backs the library data. */
 @Entity(tableName = "citations")
 data class CitationEntity(
     @PrimaryKey val id: Long,
@@ -47,6 +54,10 @@ data class CitationEntity(
     val journalOrDoi: String?,
 )
 
+/**
+ * Table `plant_citations`: many-to-many link between plants and citations, with the page number.
+ * The composite primary key stops the same plant-citation pair being stored twice.
+ */
 @Entity(
     tableName = "plant_citations",
     primaryKeys = ["plantId", "citationId"],
@@ -58,7 +69,7 @@ data class PlantCitationEntity(
     val page: String?,
 )
 
-/** An expert-approved local name; the person who shared it is kept only with their consent. */
+/** Table `name_variants`: an expert-approved local name; the person who shared it is kept only with their consent. */
 @Entity(tableName = "name_variants", indices = [Index("plantId")])
 data class NameVariantEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -68,7 +79,7 @@ data class NameVariantEntity(
     val sourcePerson: String?,
 )
 
-/** A citation joined to the page it supports for one plant. */
+/** Not a table: the result shape of LibraryDao.observeCitations (a citation joined to its page for one plant). */
 data class PlantCitation(
     val author: String,
     val year: Int,

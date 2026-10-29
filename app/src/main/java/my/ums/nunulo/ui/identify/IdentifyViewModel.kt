@@ -18,9 +18,19 @@ import my.ums.nunulo.data.repository.QuotaException
 import my.ums.nunulo.data.repository.SightingDraft
 import java.io.File
 
+// ViewModel for the Identify screen. It takes a photo, asks the server (Plant.id) what species it is, and then
+// checks the answer against NunuLo's own cited Sabah library stored in Room. The screen only observes [state].
+
 /** Below this Plant.id confidence the user is asked to pick a candidate or search instead. */
 const val LOW_CONFIDENCE = 0.5
 
+/**
+ * Everything the result view needs after a successful identification.
+ *
+ * Plant.id only says *what species it looks like*. Medicinal information is shown only when [match] is not null,
+ * i.e. the [selected] species was found in the cited library. That keeps the app from showing a "traditional use"
+ * for a plant that no published source documents.
+ */
 data class IdentifyResultUi(
     val photo: File,
     val location: GeoPoint?,
@@ -29,6 +39,7 @@ data class IdentifyResultUi(
     /** The cited library entry for [selected], or null = not a documented medicinal plant. */
     val match: PlantEntity?,
 ) {
+    /** Turns this result into a sighting to log. The plant link is the library match, not the raw Plant.id name. */
     fun toDraft() = SightingDraft(
         photo = photo,
         location = location,
@@ -38,6 +49,10 @@ data class IdentifyResultUi(
     )
 }
 
+/**
+ * The steps of identifying, as a sealed type so the screen's `when` must handle every case.
+ * Flow: Idle → Working → (Result | Failed | Offline) → back to Idle with [IdentifyViewModel.reset].
+ */
 sealed interface IdentifyState {
     data object Idle : IdentifyState
     data class Working(val message: String) : IdentifyState
@@ -49,15 +64,27 @@ sealed interface IdentifyState {
     }
 }
 
+/**
+ * Holds the identify flow as a [StateFlow]. The screen collects it with `collectAsStateWithLifecycle()`, so the
+ * result survives screen rotation (the ViewModel outlives the composable).
+ */
 class IdentifyViewModel(
     private val identify: IdentifyRepository,
     private val library: LibraryRepository,
     private val location: LocationProvider,
 ) : ViewModel() {
 
+    // Private mutable state, public read-only view: only this class can change the state.
     private val _state = MutableStateFlow<IdentifyState>(IdentifyState.Idle)
     val state: StateFlow<IdentifyState> = _state.asStateFlow()
 
+    /**
+     * Runs one identification for [photo]:
+     * 1. Read GPS (may be null if permission was refused; identifying still works without it).
+     * 2. Send the photo to the server, which calls Plant.id and counts the daily limit.
+     * 3. Take the most likely candidate and look it up in the local cited library ([LibraryRepository.findMatch]
+     *    compares the scientific name and listed synonyms). No match means "not a documented medicinal plant".
+     */
     fun onPhotoReady(photo: File) {
         viewModelScope.launch {
             _state.value = IdentifyState.Working("Getting your location…")
@@ -65,11 +92,13 @@ class IdentifyViewModel(
             _state.value = IdentifyState.Working("Identifying the plant…")
             identify.identify(photo, geo?.latitude, geo?.longitude)
                 .onSuccess { outcome ->
+                    // Plant.id lists its suggestions most likely first, so the first one is its best guess.
                     val top = outcome.candidates.firstOrNull()
                     _state.value = if (top == null) {
                         IdentifyState.Failed("No plant was recognised. Try a closer photo of the leaves or flowers.")
                     } else {
-                        IdentifyState.Result(IdentifyResultUi(photo, geo, outcome, top, library.findMatch(top.scientificName)))
+                        val match = library.findMatch(top.scientificName)
+                        IdentifyState.Result(IdentifyResultUi(photo, geo, outcome, top, match))
                     }
                 }
                 .onFailure { e ->
@@ -82,14 +111,19 @@ class IdentifyViewModel(
         }
     }
 
-    /** User picks another Plant.id candidate; it is matched against the library again. */
+    /**
+     * User picks another Plant.id candidate; it is matched against the library again, because a different species
+     * may (or may not) be documented. Ignored unless a result is showing.
+     */
     fun selectCandidate(candidate: Candidate) {
         val current = (_state.value as? IdentifyState.Result)?.ui ?: return
         viewModelScope.launch {
-            _state.value = IdentifyState.Result(current.copy(selected = candidate, match = library.findMatch(candidate.scientificName)))
+            val match = library.findMatch(candidate.scientificName)
+            _state.value = IdentifyState.Result(current.copy(selected = candidate, match = match))
         }
     }
 
+    /** Back to the start (camera prompt). */
     fun reset() {
         _state.value = IdentifyState.Idle
     }

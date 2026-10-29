@@ -1,5 +1,9 @@
 package my.ums.nunulo.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -32,6 +37,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.delay
+import my.ums.nunulo.AppContainer
 import my.ums.nunulo.NunuLoApp
 import my.ums.nunulo.ui.admin.AdminScreen
 import my.ums.nunulo.ui.admin.AdminViewModel
@@ -58,6 +65,8 @@ import my.ums.nunulo.ui.map.MapViewModel
 import my.ums.nunulo.ui.me.MeScreen
 import my.ums.nunulo.ui.me.ProgressScreen
 import my.ums.nunulo.ui.me.ProgressViewModel
+import my.ums.nunulo.ui.me.SavedScreen
+import my.ums.nunulo.ui.me.SavedViewModel
 import my.ums.nunulo.ui.onboarding.ConsentScreen
 import my.ums.nunulo.ui.sightings.LogSightingScreen
 import my.ums.nunulo.ui.sightings.LogSightingViewModel
@@ -67,6 +76,11 @@ import my.ums.nunulo.ui.sightings.NotificationsScreen
 import my.ums.nunulo.ui.sightings.NotificationsViewModel
 import my.ums.nunulo.ui.theme.NunuColors
 
+// The app's map of screens. Every screen has a route (a string like "plant/42"); this file says which composable
+// and ViewModel each route shows, draws the bottom tab bar, and wires app-wide side effects (badge refresh,
+// push permission, links opened from notifications or the password-reset email).
+
+/** Every navigation route in the app. Routes with `{id}` take a plant or sighting id; use the helper functions. */
 object Routes {
     const val CONSENT = "consent"
     const val SIGN_IN = "signin"
@@ -92,8 +106,15 @@ object Routes {
     fun adminPlant(id: Long) = "admin/plant/$id"
 }
 
+/** How often the notification / review badges are refreshed while the app is open. */
+private const val BADGE_REFRESH_INTERVAL_MS = 60_000L
+
+/** Android 13 (API 33) is the first version that needs runtime permission to show notifications. */
+private const val NOTIFICATION_PERMISSION_SDK = 33
+
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
+/** The five bottom-bar tabs, in display order. */
 private val tabs = listOf(
     Tab(Routes.HOME, "Home", Icons.Filled.Home),
     Tab(Routes.LIBRARY, "Library", Icons.AutoMirrored.Filled.MenuBook),
@@ -102,6 +123,10 @@ private val tabs = listOf(
     Tab(Routes.ME, "Me", Icons.Filled.Person),
 )
 
+/**
+ * Root of the UI: creates the app-wide [AppViewModel], starts the app-wide side effects, and shows the
+ * bottom tab bar (only on the five tab screens) around the navigation graph.
+ */
 @Composable
 fun NunuLoNavHost() {
     val container = (LocalContext.current.applicationContext as NunuLoApp).container
@@ -111,42 +136,67 @@ fun NunuLoNavHost() {
             container.notificationRepository, container.reviewRepository, container.pushRegistrar,
         )
     }
-    val session by appVm.session.collectAsStateWithLifecycle()
-    val unread by appVm.unread.collectAsStateWithLifecycle()
-    val waiting by appVm.waiting.collectAsStateWithLifecycle()
 
-    // Badges: refresh on resume and every minute while the app is open.
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+    BadgeRefreshEffects(appVm)
+    PushPermissionEffect(appVm)
+
+    val nav = rememberNavController()
+    ExternalLinkEffects(container, nav)
+
+    val backStack by nav.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route
+    val showTabs = tabs.any { it.route == currentRoute }
+
+    Scaffold(
+        containerColor = NunuColors.Page,
+        bottomBar = {
+            if (showTabs) BottomTabBar(currentRoute, onSelect = { route -> nav.navigateTab(route) })
+        },
+    ) { padding ->
+        NunuLoGraph(nav, container, appVm, Modifier.padding(padding))
+    }
+}
+
+/** Badges: refresh on resume (also retry a failed library download) and every minute while the app is open. */
+@Composable
+private fun BadgeRefreshEffects(appVm: AppViewModel) {
+    LifecycleResumeEffect(Unit) {
         appVm.refreshBadges()
         appVm.refreshLibraryIfFailed()
         onPauseOrDispose {}
     }
     LaunchedEffect(Unit) {
         while (true) {
-            kotlinx.coroutines.delay(60_000)
+            delay(BADGE_REFRESH_INTERVAL_MS)
             appVm.refreshBadges()
         }
     }
+}
 
-    // Ask for notification permission (Android 13+) once signed in, then register this phone for push.
-    val notifPermission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { appVm.registerPush() }
+/**
+ * Ask for notification permission (Android 13+) once signed in, then register this phone for push.
+ * Push is registered whatever the user answers; without permission the phone simply shows nothing.
+ */
+@Composable
+private fun PushPermissionEffect(appVm: AppViewModel) {
+    val session by appVm.session.collectAsStateWithLifecycle()
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        appVm.registerPush()
+    }
     LaunchedEffect(session.signedIn) {
         if (!session.signedIn) return@LaunchedEffect
-        if (android.os.Build.VERSION.SDK_INT >= 33) notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        else appVm.registerPush()
+        if (Build.VERSION.SDK_INT >= NOTIFICATION_PERMISSION_SDK) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            appVm.registerPush()
+        }
     }
-    val plantCount by appVm.plantCount.collectAsStateWithLifecycle()
-    val syncing by appVm.syncing.collectAsStateWithLifecycle()
-    val syncError by appVm.syncError.collectAsStateWithLifecycle()
+}
 
-    val nav = rememberNavController()
-    val backStack by nav.currentBackStackEntryAsState()
-    val currentRoute = backStack?.destination?.route
-    val showTabs = tabs.any { it.route == currentRoute }
-
-    // A password-reset link was opened: ask for the new password.
+/** Opens a screen when the app was started from outside: a tapped push notification or a password-reset link. */
+@Composable
+private fun ExternalLinkEffects(container: AppContainer, nav: NavHostController) {
+    // A push notification was tapped: show the notifications list (then clear the flag so it only happens once).
     val openNotifications by container.openNotifications.collectAsStateWithLifecycle()
     LaunchedEffect(openNotifications) {
         if (openNotifications) {
@@ -154,187 +204,227 @@ fun NunuLoNavHost() {
             nav.navigate(Routes.NOTIFICATIONS) { launchSingleTop = true }
         }
     }
+    // A password-reset link was opened: ask for the new password.
     val recovery by container.passwordRecovery.collectAsStateWithLifecycle()
     LaunchedEffect(recovery) {
         if (recovery) nav.navigate(Routes.RESET_PASSWORD) { launchSingleTop = true }
     }
+}
 
-    Scaffold(
-        containerColor = NunuColors.Page,
-        bottomBar = {
-            if (showTabs) {
-                NavigationBar(containerColor = NunuColors.Surface) {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentRoute == tab.route,
-                            onClick = { nav.navigateTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
-                        )
-                    }
-                }
-            }
-        },
-    ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = if (container.consentStore.hasAccepted) Routes.HOME else Routes.CONSENT,
-            modifier = Modifier.padding(padding),
-        ) {
-            composable(Routes.CONSENT) {
-                ConsentScreen(onAccept = {
-                    container.consentStore.accept()
-                    nav.navigate(Routes.HOME) { popUpTo(Routes.CONSENT) { inclusive = true } }
-                })
-            }
-            composable(Routes.SIGN_IN) {
-                val vm: SignInViewModel = viewModel { SignInViewModel(container.authRepository) }
-                SignInScreen(vm, onSignedIn = { nav.popBackStack() }, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.HOME) {
-                HomeScreen(
-                    session = session, plantCount = plantCount, syncError = syncError,
-                    onScan = { nav.navigateTab(Routes.IDENTIFY) },
-                    onLibrary = { nav.navigateTab(Routes.LIBRARY) },
-                    onMap = { nav.navigateTab(Routes.MAP) },
-                    onSaved = { nav.navigate(Routes.SAVED) },
-                    onSignIn = { nav.navigate(Routes.SIGN_IN) },
-                    unread = unread, waiting = waiting,
-                    onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
-                    onReviewQueue = { nav.navigate(Routes.EXPERT) },
-                )
-            }
-            composable(Routes.LIBRARY) {
-                val vm: LibraryViewModel = viewModel { LibraryViewModel(container.libraryRepository, container.workspaceRepository) }
-                LibraryScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
-            }
-            composable(Routes.PLANT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-                val id = entry.arguments?.getLong("id") ?: 0L
-                val vm: PlantViewModel = viewModel { PlantViewModel(container.libraryRepository, id, container.workspaceRepository) }
-                PlantProfileScreen(vm, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGN_IN) })
-            }
-            composable(Routes.SAVED) {
-                val vm: my.ums.nunulo.ui.me.SavedViewModel = viewModel { my.ums.nunulo.ui.me.SavedViewModel(container.workspaceRepository) }
-                my.ums.nunulo.ui.me.SavedScreen(vm, onBack = { nav.popBackStack() }, onOpenPlant = { nav.navigate(Routes.plant(it)) })
-            }
-            composable(Routes.IDENTIFY) {
-                val vm: IdentifyViewModel = viewModel {
-                    IdentifyViewModel(container.identifyRepository, container.libraryRepository, container.locationProvider)
-                }
-                IdentifyScreen(
-                    vm,
-                    signedIn = session.signedIn,
-                    onBack = { nav.navigateTab(Routes.HOME) },
-                    onSignIn = { nav.navigate(Routes.SIGN_IN) },
-                    onOpenPlant = { nav.navigate(Routes.plant(it)) },
-                    onSearchLibrary = { nav.navigateTab(Routes.LIBRARY) },
-                    onLogSighting = { draft ->
-                        container.sightingDraft = draft
-                        nav.navigate(Routes.LOG_SIGHTING)
-                    },
-                )
-            }
-            composable(Routes.LOG_SIGHTING) {
-                val draft = container.sightingDraft
-                if (draft == null) {
-                    ComingSoon("Log a sighting", "Identify a plant first.")
-                } else {
-                    val vm: LogSightingViewModel = viewModel {
-                        LogSightingViewModel(draft, container.sightingRepository, container.locationProvider)
-                    }
-                    LogSightingScreen(vm, onBack = { nav.popBackStack() }, onDone = {
-                        container.sightingDraft = null
-                        nav.navigate(Routes.MY_SIGHTINGS) { popUpTo(Routes.IDENTIFY) }
-                    })
-                }
-            }
-            composable(Routes.MY_SIGHTINGS) {
-                val vm: MySightingsViewModel = viewModel { MySightingsViewModel(container.sightingRepository) }
-                MySightingsScreen(vm, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.NOTIFICATIONS) {
-                val vm: NotificationsViewModel = viewModel { NotificationsViewModel(container.notificationRepository) }
-                NotificationsScreen(vm, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.EXPERT) {
-                val vm: ExpertQueueViewModel = viewModel { ExpertQueueViewModel(container.reviewRepository, container.libraryRepository) }
-                ExpertQueueScreen(vm, onBack = { nav.popBackStack() }, onOpenSighting = { nav.navigate(Routes.expertReview(it)) })
-            }
-            composable(Routes.EXPERT_REVIEW, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-                val id = entry.arguments?.getLong("id") ?: 0L
-                val vm: ExpertReviewViewModel = viewModel {
-                    ExpertReviewViewModel(id, container.reviewRepository, container.sightingRepository, container.libraryRepository)
-                }
-                ExpertReviewScreen(vm, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.ADMIN) {
-                val isAdmin = session.profile?.role == "admin"
-                val vm: AdminViewModel = viewModel {
-                    AdminViewModel(container.adminRepository, container.libraryRepository, container.authRepository.currentUserId(), isAdmin)
-                }
-                AdminScreen(
-                    vm, onBack = { nav.popBackStack() },
-                    onEditPlant = { nav.navigate(Routes.adminPlant(it)) },
-                    onNewPlant = { nav.navigate(Routes.adminPlant(-1)) },
-                )
-            }
-            composable(Routes.ADMIN_PLANT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
-                val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
-                val vm: PlantEditViewModel = viewModel { PlantEditViewModel(id, container.adminRepository, container.libraryRepository) }
-                PlantEditScreen(vm, isNew = id == null, canDelete = session.profile?.role == "admin", onBack = { nav.popBackStack() })
-            }
-            composable(Routes.MAP) {
-                val vm: MapViewModel = viewModel { MapViewModel(container.mapRepository) }
-                MapScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
-            }
-            composable(Routes.PROGRESS) {
-                val vm: ProgressViewModel = viewModel { ProgressViewModel(container.progressRepository) }
-                ProgressScreen(vm, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.RESET_PASSWORD) {
-                val vm: ResetPasswordViewModel = viewModel { ResetPasswordViewModel(container.authRepository) }
-                ResetPasswordScreen(vm, onDone = {
-                    container.passwordRecovery.value = false
-                    nav.navigateTab(Routes.ME)
-                })
-            }
-            composable(Routes.ME) {
-                MeScreen(
-                    session = session, plantCount = plantCount, syncing = syncing,
-                    onSync = appVm::refreshLibrary,
-                    onSignIn = { nav.navigate(Routes.SIGN_IN) },
-                    onSignOut = {
-                        container.sightingRepository.clearCache()
-                        appVm.signOut()
-                    },
-                    onSaved = { nav.navigate(Routes.SAVED) },
-                    onRefreshProfile = appVm::reloadProfile,
-                    onRename = appVm::rename,
-                    onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
-                    onProgress = { nav.navigate(Routes.PROGRESS) },
-                    onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
-                    unread = unread,
-                    onDeleteAccount = { onResult ->
-                        appVm.deleteAccount { ok ->
-                            if (ok) container.sightingRepository.clearCache()
-                            onResult(ok)
-                        }
-                    },
-                    onExpertQueue = { nav.navigate(Routes.EXPERT) },
-                    onAdmin = { nav.navigate(Routes.ADMIN) },
-                )
-            }
+@Composable
+private fun BottomTabBar(currentRoute: String?, onSelect: (String) -> Unit) {
+    NavigationBar(containerColor = NunuColors.Surface) {
+        tabs.forEach { tab ->
+            NavigationBarItem(
+                selected = currentRoute == tab.route,
+                onClick = { onSelect(tab.route) },
+                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                label = { Text(tab.label) },
+            )
         }
     }
 }
 
-/** Bottom-tab navigation that keeps one copy of each tab on the back stack. */
+/**
+ * The navigation graph: one `composable(route)` entry per screen. Each entry builds its screen's ViewModel with
+ * the repositories it needs from [container] (manual dependency injection, no Hilt).
+ */
+@Composable
+private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: AppViewModel, modifier: Modifier) {
+    val session by appVm.session.collectAsStateWithLifecycle()
+    val unread by appVm.unread.collectAsStateWithLifecycle()
+    val waiting by appVm.waiting.collectAsStateWithLifecycle()
+    val plantCount by appVm.plantCount.collectAsStateWithLifecycle()
+    val syncing by appVm.syncing.collectAsStateWithLifecycle()
+    val syncError by appVm.syncError.collectAsStateWithLifecycle()
+
+    NavHost(
+        navController = nav,
+        // The safety notice is shown only until it has been accepted once on this device.
+        startDestination = if (container.consentStore.hasAccepted) Routes.HOME else Routes.CONSENT,
+        modifier = modifier,
+    ) {
+        composable(Routes.CONSENT) {
+            ConsentScreen(onAccept = {
+                container.consentStore.accept()
+                nav.navigate(Routes.HOME) { popUpTo(Routes.CONSENT) { inclusive = true } }
+            })
+        }
+        composable(Routes.SIGN_IN) {
+            val vm: SignInViewModel = viewModel { SignInViewModel(container.authRepository) }
+            SignInScreen(vm, onSignedIn = { nav.popBackStack() }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.HOME) {
+            HomeScreen(
+                session = session, plantCount = plantCount, syncError = syncError,
+                onScan = { nav.navigateTab(Routes.IDENTIFY) },
+                onLibrary = { nav.navigateTab(Routes.LIBRARY) },
+                onMap = { nav.navigateTab(Routes.MAP) },
+                onSaved = { nav.navigate(Routes.SAVED) },
+                onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                unread = unread, waiting = waiting,
+                onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                onReviewQueue = { nav.navigate(Routes.EXPERT) },
+            )
+        }
+        composable(Routes.LIBRARY) {
+            val vm: LibraryViewModel = viewModel {
+                LibraryViewModel(container.libraryRepository, container.workspaceRepository)
+            }
+            LibraryScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
+        }
+        composable(Routes.PLANT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: 0L
+            val vm: PlantViewModel = viewModel {
+                PlantViewModel(container.libraryRepository, id, container.workspaceRepository)
+            }
+            PlantProfileScreen(vm, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGN_IN) })
+        }
+        composable(Routes.SAVED) {
+            val vm: SavedViewModel = viewModel { SavedViewModel(container.workspaceRepository) }
+            SavedScreen(vm, onBack = { nav.popBackStack() }, onOpenPlant = { nav.navigate(Routes.plant(it)) })
+        }
+        composable(Routes.IDENTIFY) {
+            val vm: IdentifyViewModel = viewModel {
+                IdentifyViewModel(container.identifyRepository, container.libraryRepository, container.locationProvider)
+            }
+            IdentifyScreen(
+                vm,
+                signedIn = session.signedIn,
+                onBack = { nav.navigateTab(Routes.HOME) },
+                onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                onOpenPlant = { nav.navigate(Routes.plant(it)) },
+                onSearchLibrary = { nav.navigateTab(Routes.LIBRARY) },
+                onLogSighting = { draft ->
+                    // Routes only carry simple strings/numbers, so the draft object is handed over via the container.
+                    container.sightingDraft = draft
+                    nav.navigate(Routes.LOG_SIGHTING)
+                },
+            )
+        }
+        composable(Routes.LOG_SIGHTING) {
+            val draft = container.sightingDraft
+            if (draft == null) {
+                ComingSoon("Log a sighting", "Identify a plant first.")
+            } else {
+                val vm: LogSightingViewModel = viewModel {
+                    LogSightingViewModel(draft, container.sightingRepository, container.locationProvider)
+                }
+                LogSightingScreen(vm, onBack = { nav.popBackStack() }, onDone = {
+                    container.sightingDraft = null
+                    nav.navigate(Routes.MY_SIGHTINGS) { popUpTo(Routes.IDENTIFY) }
+                })
+            }
+        }
+        composable(Routes.MY_SIGHTINGS) {
+            val vm: MySightingsViewModel = viewModel { MySightingsViewModel(container.sightingRepository) }
+            MySightingsScreen(vm, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.NOTIFICATIONS) {
+            val vm: NotificationsViewModel = viewModel { NotificationsViewModel(container.notificationRepository) }
+            NotificationsScreen(vm, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.EXPERT) {
+            val vm: ExpertQueueViewModel = viewModel {
+                ExpertQueueViewModel(container.reviewRepository, container.libraryRepository)
+            }
+            ExpertQueueScreen(
+                vm, onBack = { nav.popBackStack() },
+                onOpenSighting = { nav.navigate(Routes.expertReview(it)) },
+            )
+        }
+        composable(Routes.EXPERT_REVIEW, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: 0L
+            val vm: ExpertReviewViewModel = viewModel {
+                ExpertReviewViewModel(id, container.reviewRepository, container.sightingRepository, container.libraryRepository)
+            }
+            ExpertReviewScreen(vm, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.ADMIN) {
+            val isAdmin = session.profile?.role == "admin"
+            val vm: AdminViewModel = viewModel {
+                AdminViewModel(
+                    container.adminRepository, container.libraryRepository,
+                    container.authRepository.currentUserId(), isAdmin,
+                )
+            }
+            AdminScreen(
+                vm, onBack = { nav.popBackStack() },
+                onEditPlant = { nav.navigate(Routes.adminPlant(it)) },
+                onNewPlant = { nav.navigate(Routes.adminPlant(-1)) },
+            )
+        }
+        composable(Routes.ADMIN_PLANT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            // -1 (or any id <= 0) means "new plant", passed on as null.
+            val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
+            val vm: PlantEditViewModel = viewModel {
+                PlantEditViewModel(id, container.adminRepository, container.libraryRepository)
+            }
+            PlantEditScreen(
+                vm, isNew = id == null, canDelete = session.profile?.role == "admin",
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(Routes.MAP) {
+            val vm: MapViewModel = viewModel { MapViewModel(container.mapRepository) }
+            MapScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
+        }
+        composable(Routes.PROGRESS) {
+            val vm: ProgressViewModel = viewModel { ProgressViewModel(container.progressRepository) }
+            ProgressScreen(vm, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.RESET_PASSWORD) {
+            val vm: ResetPasswordViewModel = viewModel { ResetPasswordViewModel(container.authRepository) }
+            ResetPasswordScreen(vm, onDone = {
+                container.passwordRecovery.value = false
+                nav.navigateTab(Routes.ME)
+            })
+        }
+        composable(Routes.ME) {
+            MeScreen(
+                session = session, plantCount = plantCount, syncing = syncing,
+                onSync = appVm::refreshLibrary,
+                onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                onSignOut = {
+                    container.sightingRepository.clearCache()
+                    appVm.signOut()
+                },
+                onSaved = { nav.navigate(Routes.SAVED) },
+                onRefreshProfile = appVm::reloadProfile,
+                onRename = appVm::rename,
+                onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
+                onProgress = { nav.navigate(Routes.PROGRESS) },
+                onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                unread = unread,
+                onDeleteAccount = { onResult ->
+                    appVm.deleteAccount { ok ->
+                        if (ok) container.sightingRepository.clearCache()
+                        onResult(ok)
+                    }
+                },
+                onExpertQueue = { nav.navigate(Routes.EXPERT) },
+                onAdmin = { nav.navigate(Routes.ADMIN) },
+            )
+        }
+    }
+}
+
+/**
+ * Bottom-tab navigation that keeps one copy of each tab on the back stack.
+ * - popUpTo(start destination) { saveState = true }: clear every screen above the start screen, but remember
+ *   their state (scroll position, opened plant) so the tab can come back to it later.
+ * - launchSingleTop: tapping the tab you are already on does not stack a second copy of it.
+ * - restoreState: when returning to a tab, bring back the state saved when you left it.
+ * Result: Back does not replay every tab switch. (On the very first launch the start destination is the consent
+ * screen, which has already been removed, so there is nothing to pop back to and Back simply leaves the app.)
+ */
 private fun NavHostController.navigateTab(route: String) = navigate(route) {
     popUpTo(graph.findStartDestination().id) { saveState = true }
     launchSingleTop = true
     restoreState = true
 }
 
+/** Placeholder shown when a screen is opened without the data it needs (e.g. Log a sighting with no draft). */
 @Composable
 private fun ComingSoon(title: String, message: String) {
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -14,6 +14,8 @@ import my.ums.nunulo.data.remote.AUTH_REDIRECT
 import my.ums.nunulo.data.remote.AUTH_RESET_REDIRECT
 import my.ums.nunulo.data.remote.ProfileDto
 
+// Repository layer for accounts: sign-in, sign-up, password reset, profile and account deletion (Supabase Auth).
+
 /**
  * Sign-in through Supabase Auth. The user's role (citizen / expert / admin)
  * is read from the profiles table; it is never chosen in the app.

@@ -3,11 +3,15 @@ package my.ums.nunulo.data.remote
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/**
- * Rows for community data. Insert DTOs have no default values on purpose:
- * kotlinx.serialization skips fields equal to their default, so every field is sent explicitly.
+/*
+ * DTOs for community sightings and what is attached to them: expert reviews, suggested local names and community
+ * claims, plus the public map and the research export. They mirror Supabase tables and RPC results.
+ *
+ * Insert DTOs (NewSighting, NewNameVariant, NewClaim) have NO default values on purpose: kotlinx.serialization skips
+ * any field whose value equals its default, so without defaults every field (including nulls) is sent explicitly.
  */
 
+/** One row of the `sightings` table (a user's photo + location, with its review status). */
 @Serializable
 data class SightingRow(
     val id: Long,
@@ -24,6 +28,7 @@ data class SightingRow(
     @SerialName("created_at") val createdAt: String,
 )
 
+/** Body sent to insert a row in `sightings` (`user_id`, `status` and `created_at` are not sent). No defaults. */
 @Serializable
 data class NewSighting(
     @SerialName("plant_id") val plantId: Long?,
@@ -36,6 +41,7 @@ data class NewSighting(
     @SerialName("api_confidence") val apiConfidence: Double?,
 )
 
+/** One row of the `expert_reviews` table (an expert's decision and feedback on a sighting). */
 @Serializable
 data class ReviewRow(
     @SerialName("sighting_id") val sightingId: Long,
@@ -44,6 +50,7 @@ data class ReviewRow(
     @SerialName("created_at") val createdAt: String,
 )
 
+/** One row of the `name_variants` table: a local name suggested by a user, waiting for or past expert review. */
 @Serializable
 data class NameVariantRow(
     val id: Long,
@@ -56,6 +63,7 @@ data class NameVariantRow(
     @SerialName("created_at") val createdAt: String,
 )
 
+/** Body sent to insert a row in `name_variants`. No defaults: see file header. */
 @Serializable
 data class NewNameVariant(
     @SerialName("plant_id") val plantId: Long,
@@ -66,6 +74,7 @@ data class NewNameVariant(
     @SerialName("consent_given") val consentGiven: Boolean,
 )
 
+/** One row of the `community_claims` table: a traditional-use claim, labelled by an expert. */
 @Serializable
 data class ClaimRow(
     val id: Long,
@@ -77,6 +86,7 @@ data class ClaimRow(
     @SerialName("created_at") val createdAt: String,
 )
 
+/** Body sent to insert a row in `community_claims`. No defaults: see file header. */
 @Serializable
 data class NewClaim(
     @SerialName("plant_id") val plantId: Long?,
@@ -86,39 +96,29 @@ data class NewClaim(
     @SerialName("consent_given") val consentGiven: Boolean,
 )
 
+/** A confirmed sighting for the map, from the `public_sightings` RPC (location already blurred on the server). */
 @Serializable
-data class NotificationRow(
-    val id: Long,
-    val title: String,
-    val message: String,
-    @SerialName("is_read") val isRead: Boolean,
-    @SerialName("created_at") val createdAt: String,
+data class PublicSighting(
+    @SerialName("sighting_id") val sightingId: Long,
+    @SerialName("plant_id") val plantId: Long,
+    @SerialName("local_name") val localName: String,
+    val latitude: Double,
+    val longitude: Double,
+    @SerialName("is_blurred") val isBlurred: Boolean,
+    @SerialName("location_name") val locationName: String? = null,
+    @SerialName("confirmed_at") val confirmedAt: String,
 )
 
+/** One confirmed sighting for the researcher CSV export, from the `export_confirmed_sightings` RPC. */
 @Serializable
-data class PlantUpsert(
+data class ExportRow(
+    @SerialName("sighting_id") val sightingId: Long,
     @SerialName("scientific_name") val scientificName: String,
     @SerialName("local_name") val localName: String,
-    @SerialName("common_name") val commonName: String?,
-    val family: String?,
-    val category: String,
-    @SerialName("part_used") val partUsed: String?,
-    val preparation: String?,
-    @SerialName("illness_treated") val illnessTreated: String?,
-    val warnings: String?,
-    @SerialName("is_sensitive") val isSensitive: Boolean,
-    @SerialName("is_sample") val isSample: Boolean,
-    // No defaults: the serializer skips default values, and a cleared field must still be sent as null.
-    @SerialName("primary_image_url") val primaryImageUrl: String?,
-    @SerialName("image_credit") val imageCredit: String?,
-    val synonyms: String?,
-    @SerialName("ailment_tags") val ailmentTags: String?,
-)
-
-@Serializable
-data class NewLookAlike(
-    @SerialName("plant_id") val plantId: Long,
-    @SerialName("look_alike_name") val name: String,
-    @SerialName("is_toxic") val isToxic: Boolean,
-    @SerialName("distinguishing_feature") val feature: String?,
+    val latitude: Double,
+    val longitude: Double,
+    @SerialName("is_blurred") val isBlurred: Boolean,
+    @SerialName("location_name") val locationName: String? = null,
+    @SerialName("api_confidence") val apiConfidence: Double? = null,
+    @SerialName("confirmed_at") val confirmedAt: String,
 )

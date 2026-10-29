@@ -14,6 +14,12 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+// Push-notification setup: links this phone's Firebase (FCM) token to the signed-in Supabase account and
+// creates the Android notification channel. Called from NunuLoApp, sign-in/sign-out and NunuLoMessagingService.
+
+private const val TAG = "NunuLo"
+
+/** Android notification channel id used for every NunuLo push. */
 const val PUSH_CHANNEL = "sightings"
 
 /**
@@ -22,14 +28,17 @@ const val PUSH_CHANNEL = "sightings"
  */
 class PushRegistrar(private val context: Context, private val supabase: SupabaseClient) {
 
+    /** True when Firebase was set up at build time (google-services.json present). */
     private val enabled get() = FirebaseApp.getApps(context).isNotEmpty()
 
+    /** Sends this phone's current FCM token to Supabase for the signed-in user; failures are only logged. */
     suspend fun register() {
         if (!enabled || supabase.auth.currentUserOrNull() == null) return
         runCatching { send(FirebaseMessaging.getInstance().token.await()) }
-            .onFailure { Log.w("NunuLo", "Push registration failed", it) }
+            .onFailure { Log.w(TAG, "Push registration failed", it) }
     }
 
+    /** Stores [token] for the signed-in user through the `register_device_token` database function. */
     suspend fun send(token: String) {
         supabase.postgrest.rpc("register_device_token", buildJsonObject { put("p_token", token) })
     }
@@ -41,10 +50,11 @@ class PushRegistrar(private val context: Context, private val supabase: Supabase
             val token = FirebaseMessaging.getInstance().token.await()
             supabase.postgrest.rpc("unregister_device_token", buildJsonObject { put("p_token", token) })
             FirebaseMessaging.getInstance().deleteToken().await()
-        }.onFailure { Log.w("NunuLo", "Push unregister failed", it) }
+        }.onFailure { Log.w(TAG, "Push unregister failed", it) }
     }
 
     companion object {
+        /** Creates the notification channel (required on Android 8+; calling it again is harmless). */
         fun createChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(

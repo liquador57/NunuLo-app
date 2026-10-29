@@ -2,49 +2,43 @@ package my.ums.nunulo.ui.admin
 
 import android.content.Context
 import android.content.Intent
-import androidx.core.content.FileProvider
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import my.ums.nunulo.data.local.PlantEntity
+import my.ums.nunulo.data.remote.AnalyticsDto
 import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.data.remote.ExportRow
 import my.ums.nunulo.data.remote.NewCitation
-import my.ums.nunulo.data.remote.NewLookAlike
-import my.ums.nunulo.data.remote.PlantUpsert
+import my.ums.nunulo.data.remote.PlantIdUsage
 import my.ums.nunulo.data.remote.ProfileDto
 import my.ums.nunulo.data.repository.AdminRepository
 import my.ums.nunulo.data.repository.LibraryRepository
@@ -55,10 +49,24 @@ import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
-// ---------------- Admin home ----------------
+// The admin home screen (AdminScreen) and its ViewModel. It shows one tab at a time: the plant
+// library, analytics, published sources, user roles and the researcher export. The Analytics and
+// Sources tabs live in AdminAnalyticsTab.kt and AdminSourcesTab.kt.
+//
+// Role rules (the database enforces the same rules, so the app hiding a button is not the only guard):
+//  - Experts can curate the library (add/edit plants and sources) but only admins delete.
+//  - Admins move other users between citizen and expert.
+//  - Nobody can change their own role, and an admin's role cannot be changed in the app.
 
-enum class AdminTab(val label: String) { LIBRARY("Library"), ANALYTICS("Analytics"), SOURCES("Sources"), USERS("User roles"), EXPORT("Export") }
+/** The admin home tabs, in the order they are shown. */
+enum class AdminTab(val label: String) {
+    LIBRARY("Library"), ANALYTICS("Analytics"), SOURCES("Sources"), USERS("User roles"), EXPORT("Export")
+}
 
+/** The two roles an admin can move another user between. */
+private val ASSIGNABLE_ROLES = listOf("citizen", "expert")
+
+/** State and actions for the admin home screen, shared by admins and (with fewer tabs) experts. */
 class AdminViewModel(
     private val admin: AdminRepository,
     private val library: LibraryRepository,
@@ -75,33 +83,17 @@ class AdminViewModel(
         private set
     var citations by mutableStateOf<List<CitationDto>>(emptyList())
         private set
-    var analytics by mutableStateOf<my.ums.nunulo.data.remote.AnalyticsDto?>(null)
+    var analytics by mutableStateOf<AnalyticsDto?>(null)
         private set
     var message by mutableStateOf<String?>(null)
         private set
     var credits by mutableStateOf("Checking Plant.id credits…")
         private set
 
+    /** Loads everything the tabs show. Admin-only data (credits, users, analytics) is skipped for experts. */
     fun load() {
         if (isAdmin) viewModelScope.launch {
-            credits = admin.plantIdUsage().fold(
-                onSuccess = { u ->
-                    when {
-                        !u.configured -> "No Plant.id key set; identification runs in demo mode."
-                        u.remaining == null -> "Plant.id key is set, but it did not report a balance."
-                        else -> "${u.remaining} credits left" + (u.limit?.let { " of $it" } ?: "") +
-                            (u.used?.let { " · $it used" } ?: "") + (if (u.canUse == false) " · key is blocked" else "")
-                    }
-                },
-                onFailure = { e ->
-                    val msg = e.message.orEmpty()
-                    when {
-                        "Admins only" in msg -> "Only admins can see Plant.id credits."
-                        "Plant.id error" in msg -> "Plant.id did not answer the balance check. Try again later."
-                        else -> "Could not check Plant.id credits. Check your connection."
-                    }
-                },
-            )
+            credits = admin.plantIdUsage().fold(onSuccess = ::describeUsage, onFailure = ::describeUsageError)
         }
         viewModelScope.launch {
             library.refresh()
@@ -114,19 +106,21 @@ class AdminViewModel(
         }
     }
 
+    /** Validates and saves edits to a source; [onDone] closes the edit dialog on success. */
     fun saveCitation(c: CitationDto, author: String, year: String, title: String, journal: String, onDone: () -> Unit) {
         val y = year.trim().toIntOrNull()
-        if (author.isBlank() || title.isBlank() || y == null || y !in 1800..java.time.LocalDate.now().year) {
+        if (author.isBlank() || title.isBlank() || y == null || y !in EARLIEST_SOURCE_YEAR..LocalDate.now().year) {
             message = "Enter the author, title and a valid year."
             return
         }
         viewModelScope.launch {
-            admin.updateCitation(c.id, NewCitation(author.trim(), y, title.trim(), journal.trim().takeIf { it.isNotEmpty() }))
+            admin.updateCitation(c.id, NewCitation(author.trim(), y, title.trim(), journal.trimOrNull()))
                 .onSuccess { message = "Source updated."; onDone(); reloadCitations() }
                 .onFailure { message = "Could not update the source." }
         }
     }
 
+    /** Deletes a source (admins only). The database refuses if a plant would be left without a source. */
     fun deleteCitation(c: CitationDto) {
         viewModelScope.launch {
             admin.deleteCitation(c.id)
@@ -140,15 +134,20 @@ class AdminViewModel(
         library.refresh()
     }
 
-    /** Writes confirmed sightings to a CSV or JSON file and opens the share sheet. */
+    /**
+     * Writes confirmed sightings to a CSV or JSON file and opens the share sheet.
+     * The file goes in the app's cache folder and is shared through the FileProvider, so other apps
+     * get temporary read access to just this file.
+     */
     fun export(context: Context, asJson: Boolean) {
         viewModelScope.launch {
             message = "Preparing export…"
             admin.exportConfirmed().onSuccess { rows ->
+                // File writing is blocking I/O, so it runs off the main thread.
                 val file = withContext(Dispatchers.IO) {
-                    val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
-                    val name = "nunulo_confirmed_sightings_${java.time.LocalDate.now()}.${if (asJson) "json" else "csv"}"
-                    java.io.File(dir, name).apply { writeText(if (asJson) Json.encodeToString(rows) else toCsv(rows)) }
+                    val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+                    val name = "nunulo_confirmed_sightings_${LocalDate.now()}.${if (asJson) "json" else "csv"}"
+                    File(dir, name).apply { writeText(if (asJson) Json.encodeToString(rows) else toCsv(rows)) }
                 }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 val share = Intent(Intent.ACTION_SEND)
@@ -161,6 +160,7 @@ class AdminViewModel(
         }
     }
 
+    /** Changes another user's role (admins only; the database also refuses self-changes and admin changes). */
     fun setRole(user: ProfileDto, role: String) {
         viewModelScope.launch {
             admin.setRole(user.id, role)
@@ -171,18 +171,53 @@ class AdminViewModel(
     }
 }
 
+/** The Plant.id balance as one line, e.g. "120 credits left of 200 · 80 used". */
+private fun describeUsage(u: PlantIdUsage): String = when {
+    !u.configured -> "No Plant.id key set; identification runs in demo mode."
+    u.remaining == null -> "Plant.id key is set, but it did not report a balance."
+    else -> {
+        val limit = u.limit?.let { " of $it" } ?: ""
+        val used = u.used?.let { " · $it used" } ?: ""
+        val blocked = if (u.canUse == false) " · key is blocked" else ""
+        "${u.remaining} credits left$limit$used$blocked"
+    }
+}
+
+/** A friendly reason the Plant.id balance check failed. */
+private fun describeUsageError(e: Throwable): String {
+    val msg = e.message.orEmpty()
+    return when {
+        "Admins only" in msg -> "Only admins can see Plant.id credits."
+        "Plant.id error" in msg -> "Plant.id did not answer the balance check. Try again later."
+        else -> "Could not check Plant.id credits. Check your connection."
+    }
+}
+
+/**
+ * Builds the CSV export. Every value is wrapped in double quotes (with inner quotes doubled) so commas
+ * and line breaks inside place names cannot break the columns; missing values are left empty.
+ */
 private fun toCsv(rows: List<ExportRow>): String {
     fun cell(v: Any?) = v?.toString()?.let { "\"" + it.replace("\"", "\"\"") + "\"" } ?: ""
     val header = "sighting_id,scientific_name,local_name,latitude,longitude,is_blurred,location_name,api_confidence,confirmed_at"
-    return (listOf(header) + rows.map {
-        listOf(it.sightingId, it.scientificName, it.localName, it.latitude, it.longitude, it.isBlurred,
-            it.locationName, it.apiConfidence, it.confirmedAt).joinToString(",") { v -> cell(v) }
-    }).joinToString("\n")
+    val lines = rows.map {
+        listOf(
+            it.sightingId, it.scientificName, it.localName, it.latitude, it.longitude, it.isBlurred,
+            it.locationName, it.apiConfidence, it.confirmedAt,
+        ).joinToString(",") { v -> cell(v) }
+    }
+    return (listOf(header) + lines).joinToString("\n")
 }
 
+private fun String.capitalised(): String = replaceFirstChar { it.uppercase() }
+
+/**
+ * The admin home screen. One LazyColumn holds the header, tab chips and the selected tab's items,
+ * so long lists (plants, users, sources) scroll smoothly. Dialogs are kept as local UI state here.
+ */
 @Composable
 fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> Unit, onNewPlant: () -> Unit) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     var editing by remember { mutableStateOf<CitationDto?>(null) }
     var deleting by remember { mutableStateOf<CitationDto?>(null) }
     var roleChange by remember { mutableStateOf<Pair<ProfileDto, String>?>(null) }
@@ -193,67 +228,28 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
         modifier = Modifier.fillMaxSize(),
     ) {
         item { ScreenHeader(if (vm.isAdmin) "Admin" else "Library curation", onBack = onBack) }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                vm.tabs.forEach { t -> FilterChip(vm.tab == t, { vm.tab = t }, label = { Text(t.label) }) }
-            }
-        }
-        if (vm.isAdmin) item {
-            SectionCard {
-                Text("Plant.id credits", fontWeight = FontWeight.SemiBold)
-                Text(vm.credits, color = NunuColors.TextSecondary, fontSize = 13.sp)
-            }
-        }
+        item { TabChips(vm) }
+        if (vm.isAdmin) item { CreditsCard(vm.credits) }
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
         when (vm.tab) {
-            AdminTab.LIBRARY -> {
-                item { PrimaryButton("Add a plant", onClick = onNewPlant) }
-                items(vm.plants, key = { it.id }) { p ->
-                    PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit") { onEditPlant(p.id) }
-                }
-            }
+            AdminTab.LIBRARY -> libraryTab(vm.plants, onEditPlant, onNewPlant)
             AdminTab.ANALYTICS -> analyticsTab(vm.analytics)
             AdminTab.SOURCES -> sourcesTab(vm, onEdit = { editing = it }, onDelete = { deleting = it })
-            AdminTab.EXPORT -> item {
-                SectionCard {
-                    Text("Confirmed sightings for researchers", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Only expert-confirmed sightings are exported. Locations the contributor blurred stay rounded " +
-                            "to about 11 km. No names or emails are included.",
-                        color = NunuColors.TextSecondary, fontSize = 13.sp,
-                    )
-                    PrimaryButton("Export CSV (spreadsheet)", onClick = { vm.export(context, asJson = false) })
-                    SecondaryButton("Export JSON", onClick = { vm.export(context, asJson = true) })
-                }
-            }
-            AdminTab.USERS -> items(vm.users, key = { it.id }) { u ->
-                SectionCard {
-                    Text(u.displayName, fontWeight = FontWeight.SemiBold)
-                    Text("${u.reputationPoints} points", color = NunuColors.TextSecondary, fontSize = 13.sp)
-                    // Admins move other users between citizen and expert. Their own role and other
-                    // admins' roles are fixed here; the database enforces the same rules.
-                    when {
-                        u.id == vm.myUserId ->
-                            Text("${u.role.replaceFirstChar { it.uppercase() }} · this is you. You cannot change your own role.",
-                                color = NunuColors.TextSecondary, fontSize = 13.sp)
-                        u.role == "admin" ->
-                            Text("Admin · an admin's role cannot be changed in the app.", color = NunuColors.TextSecondary, fontSize = 13.sp)
-                        else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("citizen", "expert").forEach { r ->
-                                FilterChip(u.role == r, { if (u.role != r) roleChange = u to r }, label = { Text(r.replaceFirstChar { it.uppercase() }) })
-                            }
-                        }
-                    }
-                }
-            }
+            AdminTab.EXPORT -> exportTab(onExport = { asJson -> vm.export(context, asJson) })
+            AdminTab.USERS -> usersTab(vm.users, vm.myUserId, onRoleChosen = { user, role -> roleChange = user to role })
         }
     }
+
     editing?.let { c ->
-        CitationEditDialog(c, onSave = { a, y, t, j -> vm.saveCitation(c, a, y, t, j) { editing = null } }, onDismiss = { editing = null })
+        CitationEditDialog(
+            c,
+            onSave = { a, y, t, j -> vm.saveCitation(c, a, y, t, j) { editing = null } },
+            onDismiss = { editing = null },
+        )
     }
     roleChange?.let { (u, r) ->
         ConfirmDialog(
-            title = "Make ${u.displayName} ${r.replaceFirstChar { it.uppercase() }}?",
+            title = "Make ${u.displayName} ${r.capitalised()}?",
             text = if (r == "expert") "They will be able to review sightings and add or edit plants and sources."
             else "They will lose access to the review queue and library editing.",
             confirm = "Change role",
@@ -269,5 +265,84 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
             onConfirm = { deleting = null; vm.deleteCitation(c) },
             onDismiss = { deleting = null },
         )
+    }
+}
+
+/** A horizontally scrolling row of tab chips (experts only get Library and Sources). */
+@Composable
+private fun TabChips(vm: AdminViewModel) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        vm.tabs.forEach { t -> FilterChip(vm.tab == t, { vm.tab = t }, label = { Text(t.label) }) }
+    }
+}
+
+@Composable
+private fun CreditsCard(credits: String) {
+    SectionCard {
+        Text("Plant.id credits", fontWeight = FontWeight.SemiBold)
+        Text(credits, color = NunuColors.TextSecondary, fontSize = 13.sp)
+    }
+}
+
+/** Library tab: an "Add a plant" button and every plant, tap to edit. */
+private fun LazyListScope.libraryTab(plants: List<PlantEntity>, onEditPlant: (Long) -> Unit, onNewPlant: () -> Unit) {
+    item { PrimaryButton("Add a plant", onClick = onNewPlant) }
+    items(plants, key = { it.id }) { p ->
+        PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit") {
+            onEditPlant(p.id)
+        }
+    }
+}
+
+/** Export tab: confirmed sightings as CSV or JSON for researchers. */
+private fun LazyListScope.exportTab(onExport: (asJson: Boolean) -> Unit) {
+    item {
+        SectionCard {
+            Text("Confirmed sightings for researchers", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Only expert-confirmed sightings are exported. Locations the contributor blurred stay rounded " +
+                    "to about 11 km. No names or emails are included.",
+                color = NunuColors.TextSecondary, fontSize = 13.sp,
+            )
+            PrimaryButton("Export CSV (spreadsheet)", onClick = { onExport(false) })
+            SecondaryButton("Export JSON", onClick = { onExport(true) })
+        }
+    }
+}
+
+/** User roles tab (admins only): one card per user. */
+private fun LazyListScope.usersTab(
+    users: List<ProfileDto>,
+    myUserId: String?,
+    onRoleChosen: (ProfileDto, String) -> Unit,
+) {
+    items(users, key = { it.id }) { u -> UserRoleCard(u, isMe = u.id == myUserId, onRoleChosen = onRoleChosen) }
+}
+
+/**
+ * A user's name, points and role. Admins move other users between citizen and expert. Your own role
+ * and other admins' roles are shown but cannot be changed here; the database enforces the same rules.
+ * Tapping a chip only asks for confirmation; the change happens in the dialog.
+ */
+@Composable
+private fun UserRoleCard(u: ProfileDto, isMe: Boolean, onRoleChosen: (ProfileDto, String) -> Unit) {
+    SectionCard {
+        Text(u.displayName, fontWeight = FontWeight.SemiBold)
+        Text("${u.reputationPoints} points", color = NunuColors.TextSecondary, fontSize = 13.sp)
+        when {
+            isMe -> Text(
+                "${u.role.capitalised()} · this is you. You cannot change your own role.",
+                color = NunuColors.TextSecondary, fontSize = 13.sp,
+            )
+            u.role == "admin" -> Text(
+                "Admin · an admin's role cannot be changed in the app.",
+                color = NunuColors.TextSecondary, fontSize = 13.sp,
+            )
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ASSIGNABLE_ROLES.forEach { r ->
+                    FilterChip(u.role == r, { if (u.role != r) onRoleChosen(u, r) }, label = { Text(r.capitalised()) })
+                }
+            }
+        }
     }
 }

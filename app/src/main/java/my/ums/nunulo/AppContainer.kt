@@ -1,6 +1,7 @@
 package my.ums.nunulo
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
 import my.ums.nunulo.data.local.NunuLoDatabase
 import my.ums.nunulo.data.remote.createNunuLoSupabase
 import my.ums.nunulo.data.repository.AdminRepository
@@ -10,13 +11,21 @@ import my.ums.nunulo.data.repository.IdentifyRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.LocationProvider
 import my.ums.nunulo.data.repository.MapRepository
-import my.ums.nunulo.data.repository.ProgressRepository
 import my.ums.nunulo.data.repository.NotificationRepository
+import my.ums.nunulo.data.repository.ProgressRepository
 import my.ums.nunulo.data.repository.ReviewRepository
 import my.ums.nunulo.data.repository.SightingDraft
 import my.ums.nunulo.data.repository.SightingRepository
+import my.ums.nunulo.data.repository.WorkspaceRepository
+import my.ums.nunulo.push.PushRegistrar
 
-/** Creates the app's shared objects once (simple manual dependency injection). */
+// App-wide wiring: builds the Supabase client, the Room database and every repository exactly once.
+// NunuLoApp owns the single instance; ViewModels, the upload worker and the push service get objects from it.
+
+/**
+ * Creates the app's shared objects once (simple manual dependency injection).
+ * Chosen over a DI library (Hilt/Koin) because the app is small: one class shows every dependency in one place.
+ */
 class AppContainer(context: Context) {
     val supabase = createNunuLoSupabase()
     private val database = NunuLoDatabase.create(context)
@@ -32,14 +41,14 @@ class AppContainer(context: Context) {
     val adminRepository = AdminRepository(supabase)
     val mapRepository = MapRepository(supabase)
     val progressRepository = ProgressRepository(supabase)
-    val pushRegistrar = my.ums.nunulo.push.PushRegistrar(context, supabase)
-    val workspaceRepository = my.ums.nunulo.data.repository.WorkspaceRepository(context, database.workspaceDao(), supabase)
+    val pushRegistrar = PushRegistrar(context, supabase)
+    val workspaceRepository = WorkspaceRepository(context, database.workspaceDao(), supabase)
 
     /** Set when a push notification is tapped: open the Notifications screen. */
-    val openNotifications = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val openNotifications = MutableStateFlow(false)
 
     /** Set when the app is opened from a password-reset email link. */
-    val passwordRecovery = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val passwordRecovery = MutableStateFlow(false)
 
     /** Hand-off from the identify result to the "Log a sighting" screen. */
     var sightingDraft: SightingDraft? = null

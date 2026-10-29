@@ -1,6 +1,10 @@
 package my.ums.nunulo.data.repository
 
-/** Plain rules about library text, kept free of Android so they can be unit-tested. */
+import kotlinx.coroutines.delay
+import my.ums.nunulo.data.local.PendingSightingEntity
+
+// Plain rules about library text, the sighting upload queue and retries, kept free of Android so they can be
+// unit-tested (LibraryRulesTest, MustFixesTest, ReviewFixesTest).
 
 /** Hybrid names may come back as "Hibiscus × rosa-sinensis"; this gives "Hibiscus rosa-sinensis". */
 fun normalizeSpeciesName(raw: String): String =
@@ -11,7 +15,7 @@ fun parseList(csv: String?): List<String> =
     csv.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
 /** A queued sighting can be discarded on the phone only before its photo starts uploading. */
-fun canDiscard(item: my.ums.nunulo.data.local.PendingSightingEntity): Boolean = item.uploadedPath == null
+fun canDiscard(item: PendingSightingEntity): Boolean = item.uploadedPath == null
 
 /** Text limits enforced by the database (name_variants, community_claims); the form uses the same numbers. */
 object FieldLimits {
@@ -21,10 +25,11 @@ object FieldLimits {
     const val CLAIM = 1000
 }
 
+/** The steps of uploading one queued sighting, in order (see SightingRepository.uploadOne). */
 enum class UploadStep { PHOTO, SIGHTING, NAME, CLAIM }
 
 /** What is still to do for a queued sighting; finished steps are recorded on the row, so a retry never repeats one. */
-fun remainingUploadSteps(item: my.ums.nunulo.data.local.PendingSightingEntity): List<UploadStep> = buildList {
+fun remainingUploadSteps(item: PendingSightingEntity): List<UploadStep> = buildList {
     if (item.uploadedPath == null) add(UploadStep.PHOTO)
     if (item.serverSightingId == null) add(UploadStep.SIGHTING)
     if (item.plantId != null && item.localName != null && !item.nameSaved) add(UploadStep.NAME)
@@ -36,7 +41,7 @@ suspend fun <T> retrying(delaysMs: List<Long>, block: suspend () -> T): Result<T
     var last = runCatching { block() }
     for (d in delaysMs) {
         if (last.isSuccess) break
-        kotlinx.coroutines.delay(d)
+        delay(d)
         last = runCatching { block() }
     }
     return last

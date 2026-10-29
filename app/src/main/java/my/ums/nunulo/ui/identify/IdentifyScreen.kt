@@ -46,19 +46,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import my.ums.nunulo.data.local.PlantEntity
+import my.ums.nunulo.data.repository.Candidate
+import my.ums.nunulo.data.repository.GeoPoint
 import my.ums.nunulo.data.repository.SightingDraft
 import my.ums.nunulo.ui.components.Callout
-import my.ums.nunulo.ui.components.copyToCache
-import my.ums.nunulo.ui.components.rememberCamera
 import my.ums.nunulo.ui.components.IconCircle
 import my.ums.nunulo.ui.components.Pill
 import my.ums.nunulo.ui.components.PrimaryButton
 import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
+import my.ums.nunulo.ui.components.copyToCache
+import my.ums.nunulo.ui.components.rememberCamera
 import my.ums.nunulo.ui.theme.NunuColors
+import java.io.File
 import kotlin.math.roundToInt
 
+// Identify screen: take or pick a photo, then show Plant.id's suggestions and whether the chosen species is in the
+// cited Sabah library. State flow: IdentifyViewModel.state (StateFlow) → collectAsStateWithLifecycle() → `when`
+// below picks which section to draw. Button taps call back into the ViewModel; the screen holds no identify logic.
+
+/**
+ * Entry point used by the nav host. Guests only see a sign-in prompt, because identification goes through the
+ * server, which limits each account per day.
+ */
 @Composable
 fun IdentifyScreen(
     vm: IdentifyViewModel,
@@ -70,9 +82,12 @@ fun IdentifyScreen(
     onLogSighting: (SightingDraft) -> Unit,
 ) {
     val context = LocalContext.current
+    // Recomposes whenever the ViewModel emits a new state; stops collecting while the app is in the background.
     val state by vm.state.collectAsStateWithLifecycle()
+    // Camera errors are pure UI state, so they live here (via remember) rather than in the ViewModel.
     var cameraError by remember { mutableStateOf<String?>(null) }
 
+    // Activity-result launchers must be registered during composition; they are called later from button taps.
     val openCamera = rememberCamera(onPhoto = vm::onPhotoReady, onError = { cameraError = it })
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) copyToCache(context, uri)?.let(vm::onPhotoReady)
@@ -94,54 +109,39 @@ fun IdentifyScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
+        // Back from a result returns to the camera prompt first; back from the prompt leaves the screen.
         ScreenHeader("Identify plant", onBack = {
             if (state is IdentifyState.Idle) onBack() else vm.reset()
         })
         if (!signedIn) {
-            // Identification goes through the server, which counts a daily limit per account.
-            Callout(
-                Icons.Filled.Info, "Sign in to identify plants",
-                "Each account gets 20 identifications a day. You can browse the library without an account.",
-                NunuColors.InfoSoft, NunuColors.Info,
-            )
-            PrimaryButton("Sign in", onClick = onSignIn)
-            SecondaryButton("Search the library", onClick = onSearchLibrary)
-            return@Column
-        }
-
-        when (val s = state) {
-            IdentifyState.Idle -> IdleContent(::startCamera, ::startGallery, cameraError)
-            is IdentifyState.Working -> Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 60.dp),
-            ) {
-                CircularProgressIndicator()
-                Text(s.message, color = NunuColors.TextSecondary)
-            }
-            is IdentifyState.Failed -> {
-                Callout(Icons.Filled.Warning, "Could not identify", s.message, NunuColors.WarningSoft, NunuColors.Warning)
-                PrimaryButton("Try again", onClick = vm::reset)
-                SecondaryButton("Search the library", onClick = onSearchLibrary)
-            }
-            is IdentifyState.Offline -> {
-                AsyncImage(
-                    model = s.photo, contentDescription = "Your photo", contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
+            GuestContent(onSignIn, onSearchLibrary)
+        } else {
+            when (val s = state) {
+                IdentifyState.Idle -> IdleContent(::startCamera, ::startGallery, cameraError)
+                is IdentifyState.Working -> WorkingContent(s.message)
+                is IdentifyState.Failed -> FailedContent(s.message, onTryAgain = vm::reset, onSearchLibrary)
+                is IdentifyState.Offline -> OfflineContent(
+                    photo = s.photo,
+                    onSaveWithoutId = { onLogSighting(s.toDraft()) },
+                    onSearchLibrary = onSearchLibrary,
+                    onTryAgain = { vm.onPhotoReady(s.photo) },
                 )
-                Callout(
-                    Icons.Filled.WifiOff, "You are offline",
-                    "Plants can't be identified without internet. Save the sighting now and an expert will name it, " +
-                        "or find the plant yourself in the offline library.",
-                    NunuColors.WarningSoft, NunuColors.Warning,
-                )
-                PrimaryButton("Save sighting without ID (+10 pts)", onClick = { onLogSighting(s.toDraft()) })
-                SecondaryButton("Find it in the library", onClick = onSearchLibrary)
-                SecondaryButton("Try again", onClick = { vm.onPhotoReady(s.photo) })
+                is IdentifyState.Result -> ResultContent(s.ui, vm, onOpenPlant, onSearchLibrary, onLogSighting)
             }
-            is IdentifyState.Result -> ResultContent(s.ui, vm, onOpenPlant, onSearchLibrary, onLogSighting)
         }
     }
+}
+
+/** Shown to guests: identification needs an account because the server counts a daily limit per account. */
+@Composable
+private fun GuestContent(onSignIn: () -> Unit, onSearchLibrary: () -> Unit) {
+    Callout(
+        Icons.Filled.Info, "Sign in to identify plants",
+        "Each account gets 20 identifications a day. You can browse the library without an account.",
+        NunuColors.InfoSoft, NunuColors.Info,
+    )
+    PrimaryButton("Sign in", onClick = onSignIn)
+    SecondaryButton("Search the library", onClick = onSearchLibrary)
 }
 
 @Composable
@@ -156,9 +156,13 @@ private fun IdleContent(onCamera: () -> Unit, onGallery: () -> Unit, error: Stri
             .clickable(onClick = onCamera)
             .padding(24.dp),
     ) {
+        // Two weighted spacers centre the icon and hint vertically inside the fixed-height box.
         Spacer(Modifier.weight(1f))
         IconCircle(Icons.Filled.PhotoCamera, NunuColors.Primary, NunuColors.Surface, size = 72)
-        Text("Fill the frame with leaves or flowers", textAlign = TextAlign.Center, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
+        Text(
+            "Fill the frame with leaves or flowers",
+            textAlign = TextAlign.Center, color = NunuColors.Primary, fontWeight = FontWeight.Medium,
+        )
         Spacer(Modifier.weight(1f))
     }
     error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
@@ -166,10 +170,51 @@ private fun IdleContent(onCamera: () -> Unit, onGallery: () -> Unit, error: Stri
     SecondaryButton("Choose from gallery", onClick = onGallery)
     Text(
         "Identification needs internet. Offline, you can still save the sighting for an expert to name.",
-        color = NunuColors.TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        color = NunuColors.TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
+@Composable
+private fun WorkingContent(message: String) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 60.dp),
+    ) {
+        CircularProgressIndicator()
+        Text(message, color = NunuColors.TextSecondary)
+    }
+}
+
+@Composable
+private fun FailedContent(message: String, onTryAgain: () -> Unit, onSearchLibrary: () -> Unit) {
+    Callout(Icons.Filled.Warning, "Could not identify", message, NunuColors.WarningSoft, NunuColors.Warning)
+    PrimaryButton("Try again", onClick = onTryAgain)
+    SecondaryButton("Search the library", onClick = onSearchLibrary)
+}
+
+/** No internet: the photo is kept so the user can still log the sighting for an expert to name later. */
+@Composable
+private fun OfflineContent(
+    photo: File,
+    onSaveWithoutId: () -> Unit,
+    onSearchLibrary: () -> Unit,
+    onTryAgain: () -> Unit,
+) {
+    PhotoPreview(photo)
+    Callout(
+        Icons.Filled.WifiOff, "You are offline",
+        "Plants can't be identified without internet. Save the sighting now and an expert will name it, " +
+            "or find the plant yourself in the offline library.",
+        NunuColors.WarningSoft, NunuColors.Warning,
+    )
+    PrimaryButton("Save sighting without ID (+10 pts)", onClick = onSaveWithoutId)
+    SecondaryButton("Find it in the library", onClick = onSearchLibrary)
+    SecondaryButton("Try again", onClick = onTryAgain)
+}
+
+/** The identification result: photo, Plant.id suggestions, and whether the selected one is in the library. */
 @Composable
 private fun ResultContent(
     ui: IdentifyResultUi,
@@ -185,20 +230,10 @@ private fun ResultContent(
             NunuColors.InfoSoft, NunuColors.Info,
         )
     }
-    AsyncImage(
-        model = ui.photo,
-        contentDescription = "Your photo",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(Icons.Filled.LocationOn, null, tint = NunuColors.TextSecondary, modifier = Modifier.size(16.dp))
-        Text(
-            ui.location?.let { "%.4f°, %.4f°".format(it.latitude, it.longitude) } ?: "No GPS location",
-            color = NunuColors.TextSecondary, fontSize = 13.sp,
-        )
-    }
+    PhotoPreview(ui.photo)
+    LocationLine(ui.location)
 
+    // The warning depends on Plant.id's best guess, not on whichever candidate the user has picked.
     val top = ui.outcome.candidates.first()
     if (top.probability < LOW_CONFIDENCE) {
         Callout(
@@ -208,21 +243,65 @@ private fun ResultContent(
         )
     }
 
+    CandidateList(ui.outcome.candidates, ui.selected, onSelect = vm::selectCandidate)
+    LibraryMatchSection(ui.match, ui.selected.scientificName, onOpenPlant, onSearchLibrary)
+    SecondaryButton(
+        if (ui.match != null) "Log this sighting (+10 pts)" else "Log sighting anyway (+10 pts)",
+        onClick = { onLogSighting(ui.toDraft()) },
+    )
+    SecondaryButton("Identify another plant", onClick = vm::reset)
+}
+
+@Composable
+private fun PhotoPreview(photo: File) {
+    AsyncImage(
+        model = photo,
+        contentDescription = "Your photo",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
+    )
+}
+
+@Composable
+private fun LocationLine(location: GeoPoint?) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(Icons.Filled.LocationOn, null, tint = NunuColors.TextSecondary, modifier = Modifier.size(16.dp))
+        Text(
+            location?.let { "%.4f°, %.4f°".format(it.latitude, it.longitude) } ?: "No GPS location",
+            color = NunuColors.TextSecondary, fontSize = 13.sp,
+        )
+    }
+}
+
+/** Radio list of Plant.id candidates; tapping a row or its radio button selects that candidate. */
+@Composable
+private fun CandidateList(candidates: List<Candidate>, selected: Candidate, onSelect: (Candidate) -> Unit) {
     SectionCard {
         Text("PLANT.ID SUGGESTIONS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary)
-        ui.outcome.candidates.forEach { c ->
+        candidates.forEach { c ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().clickable { vm.selectCandidate(c) },
+                modifier = Modifier.fillMaxWidth().clickable { onSelect(c) },
             ) {
-                RadioButton(selected = c == ui.selected, onClick = { vm.selectCandidate(c) })
+                RadioButton(selected = c == selected, onClick = { onSelect(c) })
                 Text(c.scientificName, fontStyle = FontStyle.Italic, modifier = Modifier.weight(1f))
                 Pill("${(c.probability * 100).roundToInt()}%", NunuColors.Page, NunuColors.Text)
             }
         }
     }
+}
 
-    val match = ui.match
+/**
+ * The safety-critical part of the result. A library [match] links to its cited profile; no match shows a clear
+ * "do not use" warning, because NunuLo only presents traditional uses that published sources document.
+ */
+@Composable
+private fun LibraryMatchSection(
+    match: PlantEntity?,
+    selectedName: String,
+    onOpenPlant: (Long) -> Unit,
+    onSearchLibrary: () -> Unit,
+) {
     if (match != null) {
         Callout(
             Icons.Filled.CheckCircle, "Found in the Sabah library",
@@ -233,14 +312,10 @@ private fun ResultContent(
     } else {
         Callout(
             Icons.Filled.Warning, "Not a documented medicinal plant",
-            "${ui.selected.scientificName} is not in NunuLo's Sabah library, so no traditional use is shown. Do not eat or use this plant.",
+            "$selectedName is not in NunuLo's Sabah library, so no traditional use is shown. " +
+                "Do not eat or use this plant.",
             NunuColors.DangerSoft, NunuColors.Danger,
         )
         PrimaryButton("Search the library", onClick = onSearchLibrary)
     }
-    SecondaryButton(
-        if (match != null) "Log this sighting (+10 pts)" else "Log sighting anyway (+10 pts)",
-        onClick = { onLogSighting(ui.toDraft()) },
-    )
-    SecondaryButton("Identify another plant", onClick = vm::reset)
 }

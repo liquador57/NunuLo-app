@@ -24,6 +24,10 @@ import my.ums.nunulo.ui.components.PrimaryButton
 import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.theme.NunuColors
 
+// Sign-in / create-account screen (one screen, two modes). Signing in is optional: the library works without it.
+// The form state and the calls to Supabase Auth live in SignInViewModel.
+
+/** Shows the sign-in form, or the create-account form when [SignInViewModel.isRegister] is true. */
 @Composable
 fun SignInScreen(vm: SignInViewModel, onSignedIn: () -> Unit, onBack: () -> Unit) {
     Column(
@@ -36,14 +40,21 @@ fun SignInScreen(vm: SignInViewModel, onSignedIn: () -> Unit, onBack: () -> Unit
             color = NunuColors.TextSecondary, fontSize = 15.sp,
         )
         if (vm.isRegister) {
-            OutlinedTextField(vm.displayName, { vm.displayName = it }, label = { Text("Your name") },
-                singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                vm.displayName, { vm.displayName = it }, label = { Text("Your name") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
         }
-        OutlinedTextField(vm.email, { vm.email = it }, label = { Text("Email") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(vm.password, { vm.password = it }, label = { Text("Password") }, singleLine = true,
+        OutlinedTextField(
+            vm.email, { vm.email = it }, label = { Text("Email") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
+        )
+        // Dots instead of letters, and a password keyboard (no suggestions / autocorrect).
+        OutlinedTextField(
+            vm.password, { vm.password = it }, label = { Text("Password") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
+        )
 
         vm.error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
         vm.info?.let { Text(it, color = NunuColors.Success, fontSize = 14.sp) }

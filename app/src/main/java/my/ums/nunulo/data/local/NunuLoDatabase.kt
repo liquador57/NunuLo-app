@@ -7,6 +7,17 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+/*
+ * The app's local SQLite database, managed by Room. Room is used because the app must work in the field without
+ * signal: the verified library is cached here for offline browsing, sightings are queued here until they can be
+ * uploaded, and the Personal Workspace (bookmarks, notes, searches) is saved here first. Room checks SQL queries at
+ * compile time and returns Flows that update the UI automatically when a table changes.
+ */
+
+/**
+ * Lists every table (entity) and DAO. Bump `version` and add a Migration whenever a table changes, otherwise
+ * existing installs would lose data.
+ */
 @Database(
     entities = [
         PlantEntity::class, LookAlikeEntity::class, CitationEntity::class, PlantCitationEntity::class,
@@ -22,6 +33,12 @@ abstract class NunuLoDatabase : RoomDatabase() {
     abstract fun workspaceDao(): WorkspaceDao
 
     companion object {
+        /**
+         * Opens `nunulo.db` with the migrations below, which keep queued sightings and workspace data when the app
+         * updates. Any version change without a migration (upgrades from versions older than 4, or a downgrade)
+         * makes Room drop and recreate ALL tables: the library is re-downloaded from Supabase, but queued sightings
+         * and unsynced bookmarks on the phone would be lost. So every future schema change needs a Migration.
+         */
         fun create(context: Context): NunuLoDatabase =
             Room.databaseBuilder(context, NunuLoDatabase::class.java, "nunulo.db")
                 // Keeps sightings still waiting to upload when adding the owner column.

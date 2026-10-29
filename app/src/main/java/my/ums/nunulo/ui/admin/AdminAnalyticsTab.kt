@@ -22,7 +22,19 @@ import my.ums.nunulo.data.remote.AnalyticsDto
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
-/** Admin → Analytics: the numbers behind the verification-efficiency and accuracy evaluation. */
+// The Analytics tab of the admin screen: summary tiles and simple bar charts built from one
+// AnalyticsDto returned by the server. Number formatting lives in AnalyticsFormat.kt (unit-tested).
+
+/** Width of the label column in a bar chart, so all bars start at the same x position. */
+private val BAR_LABEL_WIDTH = 120.dp
+
+/** Width of the count column at the end of each bar. */
+private val BAR_COUNT_WIDTH = 28.dp
+
+/**
+ * Admin → Analytics: the numbers behind the verification-efficiency and accuracy evaluation.
+ * Counts come back as maps keyed by name; a missing key means zero.
+ */
 fun LazyListScope.analyticsTab(a: AnalyticsDto?) {
     if (a == null) {
         item { Text("Loading analytics… (needs internet)", color = NunuColors.TextSecondary) }
@@ -63,6 +75,7 @@ fun LazyListScope.analyticsTab(a: AnalyticsDto?) {
     }
 }
 
+/** A small card with a label, one big number and a detail line. */
 @Composable
 private fun StatTile(label: String, value: String, detail: String, modifier: Modifier = Modifier) {
     SectionCard(modifier) {
@@ -72,7 +85,10 @@ private fun StatTile(label: String, value: String, detail: String, modifier: Mod
     }
 }
 
-/** Horizontal bars; each bar's length is its share of the largest value. */
+/**
+ * Horizontal bars; each bar's length is its share of the largest value.
+ * The maximum is at least 1 so an all-zero chart does not divide by zero.
+ */
 @Composable
 private fun Bars(title: String, rows: List<Pair<String, Int>>) {
     SectionCard {
@@ -82,14 +98,14 @@ private fun Bars(title: String, rows: List<Pair<String, Int>>) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEach { (label, n) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(label, fontSize = 13.sp, modifier = Modifier.width(120.dp))
+                    Text(label, fontSize = 13.sp, modifier = Modifier.width(BAR_LABEL_WIDTH))
                     Box(Modifier.weight(1f)) {
                         Box(
                             Modifier.fillMaxWidth(n.toFloat() / max).height(14.dp)
                                 .clip(RoundedCornerShape(4.dp)).background(NunuColors.Primary),
                         )
                     }
-                    Text(n.toString(), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(28.dp))
+                    Text(n.toString(), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.width(BAR_COUNT_WIDTH))
                 }
             }
         }

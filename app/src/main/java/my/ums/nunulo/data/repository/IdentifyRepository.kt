@@ -12,8 +12,13 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
+// Repository layer for plant identification: sends a photo to the Supabase "identify" Edge Function
+// (which calls Plant.id) and turns the reply into ranked species candidates.
+
+/** One species suggestion from Plant.id with its probability (0 to 1). */
 data class Candidate(val scientificName: String, val probability: Double)
 
+/** The result shown on the identify screen. */
 data class IdentifyOutcome(
     val candidates: List<Candidate>,
     val isPlantProbability: Double?,
@@ -22,7 +27,9 @@ data class IdentifyOutcome(
     val remaining: Int?,
 )
 
+/** Thrown before calling the server when the phone has no internet. */
 class OfflineException : Exception("No internet connection")
+/** Thrown when the server's daily identification limit for this user is used up. */
 class QuotaException(message: String) : Exception(message)
 
 @Serializable
@@ -48,6 +55,7 @@ class IdentifyRepository(
     private val context: Context,
     private val supabase: SupabaseClient,
 ) {
+    /** Lenient parser: extra fields in the Edge Function reply must not break the app. */
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun identify(photo: File, latitude: Double?, longitude: Double?): Result<IdentifyOutcome> = runCatching {

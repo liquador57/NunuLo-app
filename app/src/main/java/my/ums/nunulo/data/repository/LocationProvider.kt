@@ -11,8 +11,11 @@ import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
+// Reads the phone's current GPS position for a new sighting (Google Play services fused location).
+
 data class GeoPoint(val latitude: Double, val longitude: Double)
 
+/** One-shot location reader; returns null instead of throwing when there is no permission or no fix. */
 class LocationProvider(private val context: Context) {
     private val client = LocationServices.getFusedLocationProviderClient(context)
 
@@ -24,6 +27,8 @@ class LocationProvider(private val context: Context) {
     @SuppressLint("MissingPermission")
     suspend fun current(): GeoPoint? {
         if (!hasPermission()) return null
+        // Turns the callback-based Play services call into a suspend function; cancelling the coroutine
+        // also cancels the location request.
         return suspendCancellableCoroutine { cont ->
             val cts = CancellationTokenSource()
             client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)

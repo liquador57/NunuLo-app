@@ -1,8 +1,5 @@
 package my.ums.nunulo.ui.library
 
-import androidx.compose.material3.IconButton
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +14,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import my.ums.nunulo.data.local.LookAlikeEntity
+import my.ums.nunulo.data.local.NameVariantEntity
+import my.ums.nunulo.data.local.PlantCitation
+import my.ums.nunulo.data.local.PlantEntity
 import my.ums.nunulo.ui.components.Callout
 import my.ums.nunulo.ui.components.LabelValue
 import my.ums.nunulo.ui.components.Pill
@@ -41,6 +45,10 @@ import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
+// Plant profile screen: one library plant with its photo, traditional use, safety note, local names, look-alikes
+// and citations. State flow: PlantViewModel.ui / isSaved (StateFlow) → collectAsStateWithLifecycle() → sections.
+
+/** Plant profile. The bookmark sends guests to sign in, because saving is tied to an account. */
 @Composable
 fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> Unit) {
     val saved by vm.isSaved.collectAsStateWithLifecycle()
@@ -61,88 +69,117 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> U
             }
         }
         if (plant == null) {
+            // `loaded` separates "Room has not answered yet" from "no plant with this id".
             Text(if (ui.loaded) "This plant is not in the library." else "Loading…", color = NunuColors.TextSecondary)
-            return@Column
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).background(NunuColors.PrimarySoft),
-            ) {
-                Icon(Icons.Filled.Eco, null, tint = NunuColors.Primary, modifier = Modifier.size(40.dp))
-                if (plant.imageUrl != null) {
-                    AsyncImage(plant.imageUrl, contentDescription = plant.localName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
+        } else {
+            PlantPhoto(plant)
+            PlantTitle(plant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (ui.citations.isNotEmpty()) Pill("Cited", NunuColors.PrimarySoft, NunuColors.Primary)
+                Pill(plant.category, NunuColors.Page, NunuColors.Text)
+                if (plant.isSample) Pill("Sample data", NunuColors.WarningSoft, NunuColors.Warning)
             }
-            plant.imageCredit?.let { Text("Photo: $it", color = NunuColors.TextSecondary, fontSize = 11.sp) }
-        }
-
-        Column {
-            Text(plant.localName, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(
-                listOfNotNull(plant.scientificName, plant.family).joinToString(" · "),
-                fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary, fontSize = 14.sp,
-            )
-            plant.commonName?.let { Text(it, color = NunuColors.TextSecondary, fontSize = 13.sp) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (ui.citations.isNotEmpty()) Pill("Cited", NunuColors.PrimarySoft, NunuColors.Primary)
-            Pill(plant.category, NunuColors.Page, NunuColors.Text)
-            if (plant.isSample) Pill("Sample data", NunuColors.WarningSoft, NunuColors.Warning)
-        }
-
-        SectionCard {
-            Text("Traditional use", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            LabelValue("Part used", plant.partUsed)
-            LabelValue("Preparation", plant.preparation)
-            LabelValue("Used for", plant.illnessTreated)
-        }
-
-        Callout(
-            Icons.Filled.Shield, "Safety",
-            (plant.warnings?.takeIf { it.isNotBlank() } ?: "No warnings recorded.").let {
-                if (it.contains("Not medical advice", ignoreCase = true)) it else "$it Not medical advice."
-            },
-            NunuColors.DangerSoft, NunuColors.Danger,
-        )
-
-        if (ui.names.isNotEmpty()) {
             SectionCard {
-                Text("Local names", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text("Shared by the community and approved by an expert.", color = NunuColors.TextSecondary, fontSize = 12.sp)
-                ui.names.forEach { n ->
-                    Text(
-                        n.localName + (n.district?.let { " · $it" } ?: "") + (n.sourcePerson?.let { " (shared by $it)" } ?: ""),
-                        fontSize = 14.sp,
-                    )
-                }
+                Text("Traditional use", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                LabelValue("Part used", plant.partUsed)
+                LabelValue("Preparation", plant.preparation)
+                LabelValue("Used for", plant.illnessTreated)
             }
+            Callout(Icons.Filled.Shield, "Safety", safetyText(plant.warnings), NunuColors.DangerSoft, NunuColors.Danger)
+            if (ui.names.isNotEmpty()) LocalNamesCard(ui.names)
+            if (ui.lookAlikes.isNotEmpty()) LookAlikesCard(ui.lookAlikes)
+            SourcesCard(ui.citations)
         }
-        if (ui.lookAlikes.isNotEmpty()) {
-            SectionCard {
-                Text("Look-alikes", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                ui.lookAlikes.forEach { la ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                        if (la.isToxic) Icon(Icons.Filled.Warning, "Toxic", tint = NunuColors.Danger, modifier = Modifier.size(18.dp))
-                        Column {
-                            Text(la.name + if (la.isToxic) " (toxic)" else "", fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                            la.feature?.let { Text(it, color = NunuColors.TextSecondary, fontSize = 13.sp) }
-                        }
-                    }
-                }
-            }
-        }
+    }
+}
 
-        SectionCard {
-            Text("Sources", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            if (ui.citations.isEmpty()) Text("No citation linked yet.", color = NunuColors.TextSecondary, fontSize = 13.sp)
-            ui.citations.forEach { c ->
-                Text(
-                    "${c.author} (${c.year}). ${c.title}." + (c.journalOrDoi?.let { " $it." } ?: "") + (c.page?.let { " $it" } ?: ""),
-                    fontSize = 13.sp,
+/** Leaf icon as a placeholder; the photo (if any) loads on top of it, so offline users still see something. */
+@Composable
+private fun PlantPhoto(plant: PlantEntity) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(NunuColors.PrimarySoft),
+        ) {
+            Icon(Icons.Filled.Eco, null, tint = NunuColors.Primary, modifier = Modifier.size(40.dp))
+            if (plant.imageUrl != null) {
+                AsyncImage(
+                    plant.imageUrl, contentDescription = plant.localName, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
+        plant.imageCredit?.let { Text("Photo: $it", color = NunuColors.TextSecondary, fontSize = 11.sp) }
     }
+}
+
+@Composable
+private fun PlantTitle(plant: PlantEntity) {
+    Column {
+        Text(plant.localName, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(
+            listOfNotNull(plant.scientificName, plant.family).joinToString(" · "),
+            fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary, fontSize = 14.sp,
+        )
+        plant.commonName?.let { Text(it, color = NunuColors.TextSecondary, fontSize = 13.sp) }
+    }
+}
+
+/** The plant's warnings (or a default), always ending with "Not medical advice." without repeating it. */
+private fun safetyText(warnings: String?): String {
+    val text = warnings?.takeIf { it.isNotBlank() } ?: "No warnings recorded."
+    return if (text.contains("Not medical advice", ignoreCase = true)) text else "$text Not medical advice."
+}
+
+/** Community local names (expert-approved), e.g. "Tuhau · Ranau (shared by Ana)". */
+@Composable
+private fun LocalNamesCard(names: List<NameVariantEntity>) {
+    SectionCard {
+        Text("Local names", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text("Shared by the community and approved by an expert.", color = NunuColors.TextSecondary, fontSize = 12.sp)
+        names.forEach { n ->
+            val district = n.district?.let { " · $it" } ?: ""
+            val sharedBy = n.sourcePerson?.let { " (shared by $it)" } ?: ""
+            Text(n.localName + district + sharedBy, fontSize = 14.sp)
+        }
+    }
+}
+
+/** Plants that look similar; toxic ones get a red warning icon. */
+@Composable
+private fun LookAlikesCard(lookAlikes: List<LookAlikeEntity>) {
+    SectionCard {
+        Text("Look-alikes", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        lookAlikes.forEach { la ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                if (la.isToxic) {
+                    Icon(Icons.Filled.Warning, "Toxic", tint = NunuColors.Danger, modifier = Modifier.size(18.dp))
+                }
+                Column {
+                    Text(la.name + if (la.isToxic) " (toxic)" else "", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    la.feature?.let { Text(it, color = NunuColors.TextSecondary, fontSize = 13.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourcesCard(citations: List<PlantCitation>) {
+    SectionCard {
+        Text("Sources", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        if (citations.isEmpty()) Text("No citation linked yet.", color = NunuColors.TextSecondary, fontSize = 13.sp)
+        citations.forEach { c -> Text(citationText(c), fontSize = 13.sp) }
+    }
+}
+
+/** Formats a reference as "Author (Year). Title. Journal/DOI. Page", skipping the optional parts that are missing. */
+private fun citationText(c: PlantCitation): String {
+    val journal = c.journalOrDoi?.let { " $it." } ?: ""
+    val page = c.page?.let { " $it" } ?: ""
+    return "${c.author} (${c.year}). ${c.title}.$journal$page"
 }

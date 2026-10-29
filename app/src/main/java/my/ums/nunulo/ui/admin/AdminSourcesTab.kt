@@ -23,9 +23,17 @@ import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
-/** Admin → Sources: every published source, with edit, and delete for admins. */
+// The Sources tab of the admin screen: the list of published sources (citations) behind library
+// entries, and the dialog for editing one. New sources are added from the plant edit form.
+
+/**
+ * Admin → Sources: every published source, with edit, and delete for admins only
+ * (experts can curate sources but the database also refuses deletes from them).
+ */
 fun LazyListScope.sourcesTab(vm: AdminViewModel, onEdit: (CitationDto) -> Unit, onDelete: (CitationDto) -> Unit) {
-    if (vm.citations.isEmpty()) item { Text("No sources yet. Add them from a plant's edit screen.", color = NunuColors.TextSecondary) }
+    if (vm.citations.isEmpty()) {
+        item { Text("No sources yet. Add them from a plant's edit screen.", color = NunuColors.TextSecondary) }
+    }
     items(vm.citations, key = { it.id }) { c ->
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -41,8 +49,16 @@ fun LazyListScope.sourcesTab(vm: AdminViewModel, onEdit: (CitationDto) -> Unit, 
     }
 }
 
+/**
+ * Dialog to edit a source. The fields are local UI state seeded from [citation]; the raw text is
+ * handed to [onSave], and the ViewModel validates it (so a bad year keeps the dialog open).
+ */
 @Composable
-fun CitationEditDialog(citation: CitationDto, onSave: (author: String, year: String, title: String, journal: String) -> Unit, onDismiss: () -> Unit) {
+fun CitationEditDialog(
+    citation: CitationDto,
+    onSave: (author: String, year: String, title: String, journal: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var author by remember { mutableStateOf(citation.author) }
     var year by remember { mutableStateOf(citation.year.toString()) }
     var title by remember { mutableStateOf(citation.title) }

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import my.ums.nunulo.data.remote.BadgeRow
 import my.ums.nunulo.data.repository.Progress
 import my.ums.nunulo.data.repository.ProgressRepository
 import my.ums.nunulo.ui.components.IconCircle
@@ -34,6 +35,10 @@ import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
+// Badges and leaderboard: the user's points, progress to the next badge, all badges, and the top contributors.
+// ProgressViewModel holds the loaded data in Compose `mutableStateOf`, so the screen recomposes when it arrives.
+
+/** Loads points, badges and leaderboard from the server. Online only; on failure an [error] message is shown. */
 class ProgressViewModel(private val repo: ProgressRepository) : ViewModel() {
     var progress by mutableStateOf<Progress?>(null)
         private set
@@ -49,6 +54,7 @@ class ProgressViewModel(private val repo: ProgressRepository) : ViewModel() {
     }
 }
 
+/** Badges and leaderboard screen. Reloads on each visit so newly confirmed sightings show up. */
 @Composable
 fun ProgressScreen(vm: ProgressViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
@@ -63,60 +69,87 @@ fun ProgressScreen(vm: ProgressViewModel, onBack: () -> Unit) {
         vm.error?.let { item { Text(it, color = NunuColors.Danger, fontSize = 14.sp) } }
         if (p == null) return@LazyColumn
 
-        item {
-            val next = p.badges.firstOrNull { it.threshold > p.stats.points }
-            val previous = p.badges.lastOrNull { it.threshold <= p.stats.points }?.threshold ?: 0
-            SectionCard {
-                Text("${p.stats.points} points", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        item { PointsCard(p) }
+
+        item { SectionLabel("BADGES") }
+        items(p.badges, key = { it.id }) { b -> BadgeCard(b, earnedAt = p.earned[b.id]) }
+
+        item { SectionLabel("TOP CONTRIBUTORS · BY POINTS") }
+        item { LeaderboardCard(p) }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary)
+}
+
+/**
+ * Points total and a bar showing progress from the last badge earned to the next one.
+ * Example: badges at 100 and 250, user has 175 → bar = (175 − 100) / (250 − 100) = 50%.
+ * Relies on [Progress.badges] being ordered by threshold, lowest first (ProgressRepository orders the query).
+ */
+@Composable
+private fun PointsCard(p: Progress) {
+    val points = p.stats.points
+    val next = p.badges.firstOrNull { it.threshold > points }
+    val previous = p.badges.lastOrNull { it.threshold <= points }?.threshold ?: 0
+    SectionCard {
+        Text("$points points", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "${p.stats.confirmed} confirmed of ${p.stats.total} " + if (p.stats.total == 1L) "sighting" else "sightings",
+            color = NunuColors.TextSecondary, fontSize = 14.sp,
+        )
+        if (next != null) {
+            LinearProgressIndicator(
+                progress = { (points - previous).toFloat() / (next.threshold - previous) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("${next.threshold - points} points to ${next.name}", fontSize = 13.sp)
+        } else {
+            Text("You have every badge. Terima kasih!", fontSize = 13.sp)
+        }
+        Text("+10 for each sighting, +50 when an expert confirms it.", color = NunuColors.TextSecondary, fontSize = 12.sp)
+    }
+}
+
+/** One badge: trophy and earned date if [earnedAt] is set, otherwise a lock and the points needed. */
+@Composable
+private fun BadgeCard(badge: BadgeRow, earnedAt: String?) {
+    SectionCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (earnedAt != null) {
+                IconCircle(Icons.Filled.EmojiEvents, NunuColors.PrimarySoft, NunuColors.Primary, size = 44)
+            } else {
+                IconCircle(Icons.Filled.Lock, NunuColors.Page, NunuColors.TextSecondary, size = 44)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(badge.name, fontWeight = FontWeight.SemiBold)
+                Text(badge.description ?: "", color = NunuColors.TextSecondary, fontSize = 13.sp)
                 Text(
-                    "${p.stats.confirmed} confirmed of ${p.stats.total} " + if (p.stats.total == 1L) "sighting" else "sightings",
-                    color = NunuColors.TextSecondary, fontSize = 14.sp,
+                    // take(10) keeps the yyyy-MM-dd part of the timestamp.
+                    if (earnedAt != null) "Earned ${earnedAt.take(10)}" else "Unlocks at ${badge.threshold} points",
+                    color = if (earnedAt != null) NunuColors.Success else NunuColors.TextSecondary, fontSize = 12.sp,
                 )
-                if (next != null) {
-                    LinearProgressIndicator(
-                        progress = { (p.stats.points - previous).toFloat() / (next.threshold - previous) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text("${next.threshold - p.stats.points} points to ${next.name}", fontSize = 13.sp)
-                } else {
-                    Text("You have every badge. Terima kasih!", fontSize = 13.sp)
-                }
-                Text("+10 for each sighting, +50 when an expert confirms it.", color = NunuColors.TextSecondary, fontSize = 12.sp)
             }
         }
+    }
+}
 
-        item { Text("BADGES", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary) }
-        items(p.badges, key = { it.id }) { b ->
-            val earnedAt = p.earned[b.id]
-            SectionCard {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (earnedAt != null) IconCircle(Icons.Filled.EmojiEvents, NunuColors.PrimarySoft, NunuColors.Primary, size = 44)
-                    else IconCircle(Icons.Filled.Lock, NunuColors.Page, NunuColors.TextSecondary, size = 44)
-                    Column(Modifier.weight(1f)) {
-                        Text(b.name, fontWeight = FontWeight.SemiBold)
-                        Text(b.description ?: "", color = NunuColors.TextSecondary, fontSize = 13.sp)
-                        Text(
-                            if (earnedAt != null) "Earned ${earnedAt.take(10)}" else "Unlocks at ${b.threshold} points",
-                            color = if (earnedAt != null) NunuColors.Success else NunuColors.TextSecondary, fontSize = 12.sp,
-                        )
-                    }
-                }
-            }
-        }
-
-        item { Text("TOP CONTRIBUTORS · BY POINTS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary) }
-        item {
-            SectionCard {
-                if (p.leaders.isEmpty()) Text("No contributors yet.", color = NunuColors.TextSecondary)
-                p.leaders.forEachIndexed { i, l ->
-                    val me = l.userId != null && l.userId == p.myUserId
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Text("${i + 1}", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
-                        Text(if (me) "${l.displayName} (you)" else l.displayName,
-                            fontWeight = if (me) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f))
-                        Text("${l.points} pts · ${l.confirmed} confirmed", color = NunuColors.TextSecondary, fontSize = 13.sp)
-                    }
-                }
+/** Ranked list by points; the current user's row is bold and marked "(you)". */
+@Composable
+private fun LeaderboardCard(p: Progress) {
+    SectionCard {
+        if (p.leaders.isEmpty()) Text("No contributors yet.", color = NunuColors.TextSecondary)
+        p.leaders.forEachIndexed { i, l ->
+            val me = l.userId != null && l.userId == p.myUserId
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("${i + 1}", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
+                Text(
+                    if (me) "${l.displayName} (you)" else l.displayName,
+                    fontWeight = if (me) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1f),
+                )
+                Text("${l.points} pts · ${l.confirmed} confirmed", color = NunuColors.TextSecondary, fontSize = 13.sp)
             }
         }
     }

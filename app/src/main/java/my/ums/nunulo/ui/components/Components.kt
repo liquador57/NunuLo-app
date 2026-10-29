@@ -32,34 +32,46 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import my.ums.nunulo.ui.theme.NunuColors
+
+// Small reusable UI building blocks (buttons, header, cards, chips) shared by every screen, so all screens
+// look the same. Colours come from NunuColors in the theme package.
+
+private val ButtonHeight = 52.dp
+private val ButtonShape = RoundedCornerShape(14.dp)
+
+/** Full-width filled button for the main action on a screen. */
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        shape = ButtonShape,
     ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
 }
 
+/** Full-width outlined button for a less important action; same size as [PrimaryButton]. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(52.dp),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        shape = ButtonShape,
         border = BorderStroke(1.dp, NunuColors.Border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = NunuColors.Surface, contentColor = NunuColors.Text),
     ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
 }
 
+/** Screen title row, with an optional back arrow on the left and optional [actions] (icons) on the right. */
 @Composable
 fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
     Row(
@@ -102,6 +114,7 @@ fun Callout(
     }
 }
 
+/** Small rounded label, e.g. a status or a tag. */
 @Composable
 fun Pill(text: String, background: Color, foreground: Color, modifier: Modifier = Modifier) {
     Text(
@@ -128,21 +141,28 @@ fun StatusChip(status: String) {
     Pill(label, bg, fg)
 }
 
+/** Square plant thumbnail: the photo at [imageUrl] if there is one, otherwise a leaf icon. [size] is in dp. */
 @Composable
 fun LeafThumb(size: Int = 48, imageUrl: String? = null) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(NunuColors.PrimarySoft),
     ) {
-        Icon(Icons.Filled.Eco, contentDescription = null, tint = NunuColors.Primary, modifier = Modifier.size((size / 2).dp))
+        Icon(
+            Icons.Filled.Eco, contentDescription = null, tint = NunuColors.Primary,
+            modifier = Modifier.size((size / 2).dp),
+        )
         // The leaf stays underneath as a placeholder while the photo loads (or when offline and not cached).
         if (imageUrl != null) {
-            coil3.compose.AsyncImage(imageUrl, contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+            AsyncImage(
+                imageUrl, contentDescription = null,
+                contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
+            )
         }
     }
 }
 
+/** Icon inside a coloured circle; the icon is drawn at 45% of the circle's [size] (in dp). */
 @Composable
 fun IconCircle(icon: ImageVector, background: Color, tint: Color, size: Int = 56) {
     Box(
@@ -175,11 +195,14 @@ fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: Str
                 Text(scientificName, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = NunuColors.TextSecondary)
                 if (meta != null) Text(meta, fontSize = 12.sp, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
             }
-            if (onClick != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = NunuColors.TextSecondary)
+            if (onClick != null) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = NunuColors.TextSecondary)
+            }
         }
     }
 }
 
+/** White bordered card that stacks its [content] vertically with 8 dp gaps. */
 @Composable
 fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
@@ -192,6 +215,7 @@ fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     }
 }
 
+/** A small label above its value; a missing or blank value shows "Not recorded". */
 @Composable
 fun LabelValue(label: String, value: String?) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

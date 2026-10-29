@@ -12,7 +12,20 @@ import kotlinx.coroutines.launch
 import my.ums.nunulo.data.remote.ProfileDto
 import my.ums.nunulo.data.repository.AuthRepository
 import my.ums.nunulo.data.repository.LibraryRepository
+import my.ums.nunulo.data.repository.NotificationRepository
+import my.ums.nunulo.data.repository.ReviewRepository
+import my.ums.nunulo.data.repository.WorkspaceRepository
+import my.ums.nunulo.data.repository.retrying
+import my.ums.nunulo.push.PushRegistrar
+import my.ums.nunulo.ui.me.validateDisplayName
 
+// App-wide ViewModel, created once in NunuLoNavHost and shared by every screen. It tracks who is signed in,
+// the notification / review badges, and whether the offline plant library has been downloaded.
+
+/**
+ * What the UI needs to know about the current user.
+ * [loading] is true until the auth SDK reports a status other than Initializing (so we don't flash "Sign in" on start-up).
+ */
 data class SessionUi(
     val loading: Boolean = true,
     val signedIn: Boolean = false,
@@ -22,21 +35,32 @@ data class SessionUi(
 /**
  * Offline start with an expired token: the SDK cannot refresh it and reports RefreshFailure, but the session is still
  * stored and the SDK keeps retrying. The user stays signed in so offline sightings still work.
+ * Returns null for any other status (kept separate from the ViewModel so it can be unit-tested).
  */
 internal fun offlineSession(status: SessionStatus, previous: SessionUi): SessionUi? = when (status) {
     is SessionStatus.RefreshFailure -> previous.copy(loading = false, signedIn = true)
     else -> null
 }
 
-/** App-wide state: who is signed in, and whether the offline library is synced. */
+/** Delays between library download attempts at start-up: 3 s, then 10 s, then 30 s. */
+private val LIBRARY_RETRY_DELAYS_MS = listOf(3_000L, 10_000L, 30_000L)
+
+/** App-wide state: who is signed in, the badge counts, and whether the offline library is synced. */
 class AppViewModel(
     private val auth: AuthRepository,
     private val library: LibraryRepository,
-    private val workspace: my.ums.nunulo.data.repository.WorkspaceRepository,
-    private val notifications: my.ums.nunulo.data.repository.NotificationRepository,
-    private val reviews: my.ums.nunulo.data.repository.ReviewRepository,
-    private val push: my.ums.nunulo.push.PushRegistrar,
+    private val workspace: WorkspaceRepository,
+    private val notifications: NotificationRepository,
+    private val reviews: ReviewRepository,
+    private val push: PushRegistrar,
 ) : ViewModel() {
+
+    // --- Session ---
+
+    private val _session = MutableStateFlow(SessionUi())
+    val session: StateFlow<SessionUi> = _session.asStateFlow()
+
+    // --- Badges ---
 
     private val _unread = MutableStateFlow(0)
     /** Unread notifications, for the bell badge. */
@@ -46,14 +70,71 @@ class AppViewModel(
     /** Sightings waiting for review (experts and admins only; null for everyone else). */
     val waiting: StateFlow<Int?> = _waiting.asStateFlow()
 
+    // --- Offline library ---
+
+    /** Number of plants in the local Room library; 0 means it has never been downloaded. */
+    val plantCount: StateFlow<Int> =
+        library.plantCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private val _syncing = MutableStateFlow(false)
+    /** True while the library is downloading (stops a second download starting at the same time). */
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+
+    private val _syncError = MutableStateFlow(false)
+    /** True if the last library download failed after all retries. */
+    val syncError: StateFlow<Boolean> = _syncError.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            auth.sessionStatus.collect { status -> onSessionStatus(status) }
+        }
+        refreshLibrary()
+    }
+
+    /**
+     * Reacts to the Supabase auth SDK's session status:
+     * - Authenticated: a valid session exists (signed in now, or restored from storage on start-up).
+     * - NotAuthenticated: nobody is signed in (signed out, never signed in, or the session expired / was revoked).
+     * - RefreshFailure: a stored session exists but the token could not be refreshed, usually because the phone
+     *   is offline. We keep the user signed in (see [offlineSession]).
+     * - Anything else (Initializing): still loading, so nothing changes yet.
+     */
+    private suspend fun onSessionStatus(status: SessionStatus) {
+        when (status) {
+            is SessionStatus.Authenticated -> {
+                // Offline the profile can't load; keep the one we already have.
+                _session.value = SessionUi(
+                    loading = false, signedIn = true,
+                    profile = auth.profile().getOrNull() ?: _session.value.profile,
+                )
+                // Don't hold up the session collector with network calls.
+                viewModelScope.launch { workspace.sync() }
+                refreshBadges()
+            }
+            is SessionStatus.NotAuthenticated -> {
+                _session.value = SessionUi(loading = false, signedIn = false)
+                // Expired or revoked session: the old account's bookmarks must not stay on the phone.
+                workspace.wipeIfAccountData()
+            }
+            // offlineSession always returns a value for RefreshFailure.
+            is SessionStatus.RefreshFailure -> offlineSession(status, _session.value)?.let { _session.value = it }
+            else -> Unit
+        }
+    }
+
     /** Refreshes the badges; called on resume and every minute while the app is open. */
     fun refreshBadges() {
         viewModelScope.launch {
             val s = _session.value
-            if (!s.signedIn) { _unread.value = 0; _waiting.value = null; return@launch }
+            if (!s.signedIn) {
+                _unread.value = 0
+                _waiting.value = null
+                return@launch
+            }
             notifications.unreadCount().onSuccess { _unread.value = it }
             val role = s.profile?.role
-            _waiting.value = if (role == "expert" || role == "admin") reviews.pendingSightings().getOrNull()?.size else null
+            val canReview = role == "expert" || role == "admin"
+            _waiting.value = if (canReview) reviews.pendingSightings().getOrNull()?.size else null
         }
     }
 
@@ -62,51 +143,13 @@ class AppViewModel(
         viewModelScope.launch { push.register() }
     }
 
-    private val _session = MutableStateFlow(SessionUi())
-    val session: StateFlow<SessionUi> = _session.asStateFlow()
-
-    val plantCount: StateFlow<Int> =
-        library.plantCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
-
-    private val _syncing = MutableStateFlow(false)
-    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
-
-    private val _syncError = MutableStateFlow(false)
-    val syncError: StateFlow<Boolean> = _syncError.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            auth.sessionStatus.collect { status ->
-                when (status) {
-                    // Offline the profile can't load; keep the one we already have.
-                    is SessionStatus.Authenticated -> {
-                        _session.value = SessionUi(
-                            loading = false, signedIn = true,
-                            profile = auth.profile().getOrNull() ?: _session.value.profile,
-                        )
-                        // Don't hold up the session collector with network calls.
-                        viewModelScope.launch { workspace.sync() }
-                        refreshBadges()
-                    }
-                    is SessionStatus.NotAuthenticated -> {
-                        _session.value = SessionUi(loading = false, signedIn = false)
-                        // Expired or revoked session: the old account's bookmarks must not stay on the phone.
-                        workspace.wipeIfAccountData()
-                    }
-                    is SessionStatus.RefreshFailure -> _session.value = offlineSession(status, _session.value)!!
-                    else -> Unit
-                }
-            }
-        }
-        refreshLibrary()
-    }
-
+    /** Downloads the plant library into Room. Ignored if a download is already running. */
     fun refreshLibrary() {
         if (_syncing.value) return
         viewModelScope.launch {
             _syncing.value = true
             // A failed first download (e.g. a DNS hiccup at start-up) is retried instead of leaving the library empty.
-            _syncError.value = my.ums.nunulo.data.repository.retrying(listOf(3_000L, 10_000L, 30_000L)) {
+            _syncError.value = retrying(LIBRARY_RETRY_DELAYS_MS) {
                 library.refresh().getOrThrow()
             }.isFailure
             _syncing.value = false
@@ -118,6 +161,7 @@ class AppViewModel(
         if (_syncError.value || plantCount.value == 0) refreshLibrary()
     }
 
+    /** Re-reads the signed-in user's profile from the server (does nothing when signed out). */
     fun reloadProfile() {
         viewModelScope.launch {
             if (!_session.value.signedIn) return@launch
@@ -127,7 +171,11 @@ class AppViewModel(
 
     /** Saves a new display name; [onResult] gets an error message, or null on success. */
     fun rename(name: String, onResult: (String?) -> Unit) {
-        my.ums.nunulo.ui.me.validateDisplayName(name)?.let { onResult(it); return }
+        val validationError = validateDisplayName(name)
+        if (validationError != null) {
+            onResult(validationError)
+            return
+        }
         viewModelScope.launch {
             auth.updateDisplayName(name)
                 .onSuccess { reloadProfile(); onResult(null) }
@@ -145,6 +193,7 @@ class AppViewModel(
         }
     }
 
+    /** Deletes the account on the server; only if that worked is the local workspace wiped. */
     fun deleteAccount(onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = auth.deleteAccount().isSuccess
