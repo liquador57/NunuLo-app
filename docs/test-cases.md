@@ -135,7 +135,7 @@ Expected values were worked out by hand from the live data (7 sightings, 8 revie
 | TC-MF-02 | Form text limits match the database (district 80, local name 80, source person 120, claim 1000) | `MustFixesTest.formLimitsMatchDatabase` | Pass |
 | TC-MF-03 | Offline start with an expired token keeps the user signed in | `OfflineSessionTest` (2 cases) | Pass |
 | TC-MF-04 | Leaderboard ranks by points | SQL: definition orders by points | Pass |
-| TC-MF-05 | The last admin cannot be demoted; promotions still work | pentest X15 BLOCKED, X17 CHANGED 1 | Pass |
+| TC-MF-05 | The last admin cannot be demoted; promotions still work | pentest X15 BLOCKED, X17 CHANGED 1 | Pass (replaced by TC-RL-01) |
 | TC-MF-06 | Library download retried after a failure (3 s, 10 s, 30 s) and again on return to the app | `MustFixesTest.retrying*` (2 cases) | Pass |
 | TC-MF-07 | Experts and admins can delete a local name or claim; citizens cannot | pentest C43 BLOCKED, X16/X18 allowed | Pass |
 | TC-MF-08 | Room v7 → v8 migration keeps the library | Installed over v1.1.0 on the emulator | Pass |
@@ -151,3 +151,19 @@ Expected values were worked out by hand from the live data (7 sightings, 8 revie
 | `AnalyticsFormatTest` (turnaround and percentage display) | 6 | 6/6 pass |
 | `ReviewFixesTest` (code-review fixes) | 6 | 6/6 pass |
 | `MustFixesTest` + `OfflineSessionTest` (must-fixes) | 10 | 10/10 pass |
+
+## Role rules (29 Oct 2026)
+
+Run as the admin, expert and citizen test accounts inside rolled-back transactions (`supabase/tests/pentest.sql`).
+
+| ID | Rule | Test | Result |
+|---|---|---|---|
+| TC-RL-01 | An admin cannot change their own role | pentest X15 BLOCKED: You cannot change your own role | Pass |
+| TC-RL-02 | An admin can promote a citizen to expert and demote an expert to citizen | pentest X20; citizen→expert and expert→citizen read back as changed | Pass |
+| TC-RL-03 | Nobody can be made an admin in the app | pentest X19 BLOCKED | Pass |
+| TC-RL-04 | Experts and citizens cannot change any role, directly or through the function | pentest R1, R2 BLOCKED | Pass |
+| TC-RL-05 | Experts can add and edit plants, sources, citation links and look-alikes | pentest R3, R4, R5 CHANGED 1 | Pass |
+| TC-RL-06 | Experts cannot delete a plant or a source | pentest R6 CHANGED 0, R7, R8 BLOCKED | Pass |
+| TC-RL-07 | Citizens cannot write to the library | pentest C44 BLOCKED | Pass |
+| TC-RL-08 | The expert's app shows "Library: add plants and sources" with only Library and Sources tabs, Edit but no Delete, and no "Delete plant" | Emulator, signed in as the expert, release build | Pass |
+| TC-RL-09 | The admin's User roles tab shows Citizen/Expert chips for others and a note instead of chips on their own and other admins' cards | Not yet checked on a device (emulator was signed in as the expert) | Not run |

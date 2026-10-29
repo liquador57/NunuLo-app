@@ -268,7 +268,10 @@ fun NunuLoNavHost() {
                 ExpertReviewScreen(vm, onBack = { nav.popBackStack() })
             }
             composable(Routes.ADMIN) {
-                val vm: AdminViewModel = viewModel { AdminViewModel(container.adminRepository, container.libraryRepository, container.authRepository.currentUserId()) }
+                val isAdmin = session.profile?.role == "admin"
+                val vm: AdminViewModel = viewModel {
+                    AdminViewModel(container.adminRepository, container.libraryRepository, container.authRepository.currentUserId(), isAdmin)
+                }
                 AdminScreen(
                     vm, onBack = { nav.popBackStack() },
                     onEditPlant = { nav.navigate(Routes.adminPlant(it)) },
@@ -278,7 +281,7 @@ fun NunuLoNavHost() {
             composable(Routes.ADMIN_PLANT, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
                 val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
                 val vm: PlantEditViewModel = viewModel { PlantEditViewModel(id, container.adminRepository, container.libraryRepository) }
-                PlantEditScreen(vm, isNew = id == null, onBack = { nav.popBackStack() })
+                PlantEditScreen(vm, isNew = id == null, canDelete = session.profile?.role == "admin", onBack = { nav.popBackStack() })
             }
             composable(Routes.MAP) {
                 val vm: MapViewModel = viewModel { MapViewModel(container.mapRepository) }

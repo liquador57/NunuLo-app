@@ -23,7 +23,7 @@ import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
 
-/** Admin → Sources: every published source, with edit and delete. */
+/** Admin → Sources: every published source, with edit, and delete for admins. */
 fun LazyListScope.sourcesTab(vm: AdminViewModel, onEdit: (CitationDto) -> Unit, onDelete: (CitationDto) -> Unit) {
     if (vm.citations.isEmpty()) item { Text("No sources yet. Add them from a plant's edit screen.", color = NunuColors.TextSecondary) }
     items(vm.citations, key = { it.id }) { c ->
@@ -35,7 +35,7 @@ fun LazyListScope.sourcesTab(vm: AdminViewModel, onEdit: (CitationDto) -> Unit, 
                     c.journalOrDoi?.let { Text(it, fontSize = 12.sp, color = NunuColors.TextSecondary) }
                 }
                 TextButton(onClick = { onEdit(c) }) { Text("Edit") }
-                TextButton(onClick = { onDelete(c) }) { Text("Delete", color = NunuColors.Danger) }
+                if (vm.isAdmin) TextButton(onClick = { onDelete(c) }) { Text("Delete", color = NunuColors.Danger) }
             }
         }
     }

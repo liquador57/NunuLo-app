@@ -130,6 +130,8 @@ fun MeScreen(
             }
             if (profile.role == "admin") {
                 SecondaryButton("Admin: library and roles", onClick = onAdmin)
+            } else if (profile.role == "expert") {
+                SecondaryButton("Library: add plants and sources", onClick = onAdmin)
             }
             SecondaryButton("Sign out", onClick = onSignOut)
             TextButton(onClick = { confirmDelete = true }) { Text("Delete my account and data", color = NunuColors.Danger) }

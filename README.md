@@ -77,5 +77,6 @@ The library has 24 cited plants (none marked sample). Each has `ailment_tags` fo
 
 ## Testing the roles
 New accounts are always citizens. To test the expert and admin screens, an existing admin changes the role
-in **Me → Admin → User roles**. The very first admin has to be set in the Supabase SQL editor:
+in **Me → Admin → User roles** (citizen ↔ expert only; nobody changes their own role). Admins can only be made in the
+Supabase SQL editor:
 `update profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');`

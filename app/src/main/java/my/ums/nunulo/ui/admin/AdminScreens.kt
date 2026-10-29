@@ -62,9 +62,12 @@ enum class AdminTab(val label: String) { LIBRARY("Library"), ANALYTICS("Analytic
 class AdminViewModel(
     private val admin: AdminRepository,
     private val library: LibraryRepository,
-    /** The signed-in admin, to warn before they change their own role. */
+    /** The signed-in user; their own role cannot be changed. */
     val myUserId: String? = null,
+    /** Admins see every tab. Experts only curate the library (Library and Sources). */
+    val isAdmin: Boolean = true,
 ) : ViewModel() {
+    val tabs = if (isAdmin) AdminTab.entries.toList() else listOf(AdminTab.LIBRARY, AdminTab.SOURCES)
     var tab by mutableStateOf(AdminTab.LIBRARY)
     var plants by mutableStateOf<List<PlantEntity>>(emptyList())
         private set
@@ -80,7 +83,7 @@ class AdminViewModel(
         private set
 
     fun load() {
-        viewModelScope.launch {
+        if (isAdmin) viewModelScope.launch {
             credits = admin.plantIdUsage().fold(
                 onSuccess = { u ->
                     when {
@@ -103,9 +106,11 @@ class AdminViewModel(
         viewModelScope.launch {
             library.refresh()
             plants = library.plantsById().values.sortedBy { it.localName }
-            admin.users().onSuccess { users = it }.onFailure { message = "Could not load users." }
             admin.citations().onSuccess { citations = it }
-            admin.analytics().onSuccess { analytics = it }
+            if (isAdmin) {
+                admin.users().onSuccess { users = it }.onFailure { message = "Could not load users." }
+                admin.analytics().onSuccess { analytics = it }
+            }
         }
     }
 
@@ -187,13 +192,13 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
         contentPadding = PaddingValues(20.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item { ScreenHeader("Admin", onBack = onBack) }
+        item { ScreenHeader(if (vm.isAdmin) "Admin" else "Library curation", onBack = onBack) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                AdminTab.entries.forEach { t -> FilterChip(vm.tab == t, { vm.tab = t }, label = { Text(t.label) }) }
+                vm.tabs.forEach { t -> FilterChip(vm.tab == t, { vm.tab = t }, label = { Text(t.label) }) }
             }
         }
-        item {
+        if (vm.isAdmin) item {
             SectionCard {
                 Text("Plant.id credits", fontWeight = FontWeight.SemiBold)
                 Text(vm.credits, color = NunuColors.TextSecondary, fontSize = 13.sp)
@@ -225,9 +230,18 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
                 SectionCard {
                     Text(u.displayName, fontWeight = FontWeight.SemiBold)
                     Text("${u.reputationPoints} points", color = NunuColors.TextSecondary, fontSize = 13.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("citizen", "expert", "admin").forEach { r ->
-                            FilterChip(u.role == r, { if (u.role != r) roleChange = u to r }, label = { Text(r.replaceFirstChar { it.uppercase() }) })
+                    // Admins move other users between citizen and expert. Their own role and other
+                    // admins' roles are fixed here; the database enforces the same rules.
+                    when {
+                        u.id == vm.myUserId ->
+                            Text("${u.role.replaceFirstChar { it.uppercase() }} · this is you. You cannot change your own role.",
+                                color = NunuColors.TextSecondary, fontSize = 13.sp)
+                        u.role == "admin" ->
+                            Text("Admin · an admin's role cannot be changed in the app.", color = NunuColors.TextSecondary, fontSize = 13.sp)
+                        else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("citizen", "expert").forEach { r ->
+                                FilterChip(u.role == r, { if (u.role != r) roleChange = u to r }, label = { Text(r.replaceFirstChar { it.uppercase() }) })
+                            }
                         }
                     }
                 }
@@ -240,9 +254,8 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     roleChange?.let { (u, r) ->
         ConfirmDialog(
             title = "Make ${u.displayName} ${r.replaceFirstChar { it.uppercase() }}?",
-            text = if (u.role == "admin" && r != "admin") "They will lose access to the admin screens." +
-                (if (u.id == vm.myUserId) " This is your own account." else "")
-            else "They will get the ${r} screens the next time they open the app.",
+            text = if (r == "expert") "They will be able to review sightings and add or edit plants and sources."
+            else "They will lose access to the review queue and library editing.",
             confirm = "Change role",
             onConfirm = { roleChange = null; vm.setRole(u, r) },
             onDismiss = { roleChange = null },

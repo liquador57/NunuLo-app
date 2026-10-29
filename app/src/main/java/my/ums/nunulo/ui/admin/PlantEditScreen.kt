@@ -231,7 +231,7 @@ internal fun dbMessage(e: Throwable, fallback: String): String {
 }
 
 @Composable
-fun PlantEditScreen(vm: PlantEditViewModel, isNew: Boolean, onBack: () -> Unit) {
+fun PlantEditScreen(vm: PlantEditViewModel, isNew: Boolean, canDelete: Boolean, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var lookAlikeToDelete by remember { mutableStateOf<LookAlikeDto?>(null) }
     Column(
@@ -311,7 +311,8 @@ fun PlantEditScreen(vm: PlantEditViewModel, isNew: Boolean, onBack: () -> Unit) 
         vm.error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
         PrimaryButton(if (vm.saving) "Saving…" else "Save to library", onClick = { vm.save(onBack) }, enabled = !vm.saving)
         SecondaryButton("Cancel", onClick = onBack)
-        if (!isNew) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
+        // Deleting a whole plant is admin-only (the database refuses it for experts too).
+        if (!isNew && canDelete) TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
             Text("Delete plant", color = NunuColors.Danger)
         }
     }

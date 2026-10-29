@@ -20,7 +20,7 @@ small server functions ("edge functions").
 ## Features by user role
 
 Roles are stored in the database (`profiles.role`). The app never lets users pick their own role. New
-accounts are always **citizens**. An admin can promote users to **expert** or **admin**. A **guest** is anyone
+accounts are always **citizens**. An admin can move other users between **citizen** and **expert**. Nobody can change their own role, and admin roles cannot be changed in the app. A **guest** is anyone
 who has not signed in.
 
 ### Everyone (guest and up)
@@ -49,6 +49,8 @@ who has not signed in.
 
 ### Expert (and admin)
 
+Experts also open **Me → Library: add plants and sources**, a "Library curation" screen with only the Library and Sources tabs. They can add and edit plants, sources, citation links and look-alikes. Deleting a whole plant or source, user roles, analytics, export and the Plant.id credits card stay admin-only.
+
 | Feature | What it does | Screen | Backend | Offline behaviour |
 |---|---|---|---|---|
 | Review queue | Three tabs with counts: **Sightings** (pending), **Local names** (pending), **Claims** (unlabelled). The expert's own submissions are filtered out, and the database also refuses them. | `ExpertQueueScreen` | `sightings`, `name_variants`, `community_claims` | Needs internet; shows an error message |
@@ -61,8 +63,8 @@ who has not signed in.
 | Feature | What it does | Screen | Backend | Offline behaviour |
 |---|---|---|---|---|
 | **Plant.id credits card (new)** | A card at the top of the Admin screen, visible on every tab. It reads "N credits left of M · K used" and adds "· key is blocked" if Plant.id says the key cannot spend credits. If no key is set it says "No Plant.id key set; identification runs in demo mode". If the key gave no balance it says so. On any failure it says "Could not check Plant.id credits. Check your connection." The Plant.id key never leaves the server; only the counts come back. | `AdminScreen` (`AdminViewModel.load`) | Edge function `plant-id-usage`: checks `is_admin()` (403 otherwise), then calls Plant.id `GET /api/v3/usage_info` and returns `configured`, `remaining`, `used`, `limit`, `can_use`. Repository: `AdminRepository.plantIdUsage()`, DTO `PlantIdUsage`. | Shows the failure message |
-| Library editing | List of plants → **Add a plant** / tap to edit. The form covers the local name, scientific name, Malay/English name, family, category (Herb/Shrub/Tree/Climber/Fern), part used, preparation, used for, warnings, a "Sensitive species" tick, a "Sample entry" tick, linking existing sources, adding a new source (author, year, title, journal/DOI), and adding one look-alike (name, how to tell apart, toxic tick). | `AdminScreen` (Library tab), `PlantEditScreen` | `verified_plants`, `source_citations`, `plant_citations`, `look_alikes` (row-level security allows writes for admins only) | Needs internet |
-| User roles | Every profile with points; tap Citizen / Expert / Admin to change the role | `AdminScreen` (User roles tab) | RPC `set_user_role` (admin-only) | Needs internet |
+| Library editing | List of plants → **Add a plant** / tap to edit. The form covers the local name, scientific name, Malay/English name, family, category (Herb/Shrub/Tree/Climber/Fern), part used, preparation, used for, warnings, a "Sensitive species" tick, a "Sample entry" tick, linking existing sources, adding a new source (author, year, title, journal/DOI), and adding one look-alike (name, how to tell apart, toxic tick). | `AdminScreen` (Library tab), `PlantEditScreen` | `verified_plants`, `source_citations`, `plant_citations`, `look_alikes` (row-level security: experts and admins add and edit; only admins delete plants and sources) | Needs internet |
+| User roles | Every profile with points. For other non-admin users, tap Citizen / Expert to change the role. Your own card says you cannot change your own role; other admins' cards say an admin's role cannot be changed in the app. | `AdminScreen` (User roles tab) | RPC `set_user_role` (admin-only; refuses your own account, admin targets and any role other than citizen/expert) | Needs internet |
 | Research export | Exports expert-confirmed sightings as CSV or JSON and opens the Android share sheet. Columns are id, scientific and local name, lat/long, is_blurred, place, AI confidence and date. No names or emails. Blurred **and sensitive-species** points are rounded to 0.1° (about 11 km). | `AdminScreen` (Export tab) | RPC `export_confirmed_sightings` (admin-only) | Needs internet |
 
 ---
@@ -91,7 +93,7 @@ who has not signed in.
 - **Expert decisions are checked by the database.** `review_sighting` checks the role, blocks self-review,
   accepts only pending sightings and requires a reason for retake or reject.
 - **Row-level security** is on for all 16 public tables. In short: the library and badges can be read by
-  anyone and written only by admins. Users see only their own sightings, claims, notifications, points log and
+  anyone. Experts and admins add and edit library entries; only admins delete plants and sources, and badges are written only by admins. Users see only their own sightings, claims, notifications, points log and
   badges, and experts/admins can see all sightings. Sighting photos are in a **private** bucket, in a folder
   per user. Only the owner, experts and admins can read them, and only through 30-minute signed links.
 - **Account deletion (PDPA).** In-app "Delete my account and data" removes the photos and the account, and the
