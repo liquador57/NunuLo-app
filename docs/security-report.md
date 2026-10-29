@@ -33,6 +33,8 @@
 | 11 | App data (sign-in tokens, queued sightings) included in Android cloud backup / device transfer | Medium | `allowBackup="true"` | Backup disabled and data-extraction rules exclude everything | — |
 | 12 | Password-reset links used the implicit flow: tokens in a `nunulo://` link could be read by any other app that registers the same scheme | Medium | `FlowType.IMPLICIT` | Switched to **PKCE**: the link carries a one-time code that only this install can exchange | — |
 | 13 | A sighting queued offline by one account would be uploaded under **whoever signs in next** on that phone | Medium | code review | Queue rows store the owner; uploads only run for the matching account (Room migration 4→5 keeps existing queue) | — |
+| 14 | Guests could call the role helpers `is_admin()` / `is_expert_or_admin()`, and anyone could call the two trigger functions (push and expert alert) through `/rest/v1/rpc` (security advisor, 30 Oct 2026) | Low | A8 → `false` (callable) | Revoked from guests; trigger functions revoked from everyone (triggers need no grant) | A8, A14, C45, C46 → blocked |
+| 15 | `device_tokens`, added after fix 10, gave API roles `TRUNCATE` again | Low | grants | Revoked | — |
 | 14 | App enforced 6-character passwords | Low | code review | App now requires 8 characters (set the same on the server, below) | — |
 
 ## What held up (no change needed)

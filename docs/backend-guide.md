@@ -10,8 +10,10 @@ from the live database itself (marked **base schema** below).
 > - `supabase/tests/pentest.sql`: the penetration test script.
 > - **Base schema**: the original tables, the role helpers, `review_sighting`, `add_points`, badges and the
 >   sign-up trigger were created in the live project in Iterations 1–2, before the migrations folder was
->   started. They are not in a repo file. You can see them in the Supabase dashboard (Database → Functions /
->   Policies).
+>   started.
+> - `supabase/schema.sql`: a snapshot of the **whole** live database (30 Oct 2026), base schema included:
+>   tables, foreign keys, indexes, every function, triggers, policies, grants, storage buckets and badges.
+>   Run it alone to rebuild the database on a new project; the migrations are the change history.
 
 ---
 
@@ -136,7 +138,9 @@ not security.
 | `register_device_token` / `unregister_device_token` | Signed in | FCM token (20–4096 chars) | Register: insert, or **reassign the token to whoever signed in last** (shared phones). Unregister: delete only your own | Push setup / sign-out | `iteration4_push.sql` ~L16–31 |
 
 Every one of these has `set search_path = ''` (so a user cannot trick it with a look-alike table in another
-schema) and `revoke execute ... from anon` where signing in is required.
+schema) and `revoke execute ... from anon` where signing in is required. Only `public_sightings` and
+`public_name_variants` are open to guests. The trigger functions and `add_points` / `award_badges` cannot be
+called through the API at all (`iteration5_advisor_fixes.sql`).
 
 ---
 

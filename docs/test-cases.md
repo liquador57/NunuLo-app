@@ -167,3 +167,17 @@ Run as the admin, expert and citizen test accounts inside rolled-back transactio
 | TC-RL-07 | Citizens cannot write to the library | pentest C44 BLOCKED | Pass |
 | TC-RL-08 | The expert's app shows "Library: add plants and sources" with only Library and Sources tabs, Edit but no Delete, and no "Delete plant" | Emulator, signed in as the expert, release build | Pass |
 | TC-RL-09 | The admin's User roles tab shows Citizen/Expert chips for others and a note instead of chips on their own and other admins' cards | Not yet checked on a device (emulator was signed in as the expert) | Not run |
+
+## Security advisor fixes (30 Oct 2026)
+
+`iteration5_advisor_fixes.sql`, checked with `supabase/tests/pentest.sql` against the live project.
+
+| ID | Attack | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|
+| A8 | Guest calls `is_admin()` | Blocked | BLOCKED: permission denied for function is_admin | Pass |
+| A14 | Guest calls `is_expert_or_admin()` | Blocked | BLOCKED: permission denied for function is_expert_or_admin | Pass |
+| C24 | Citizen calls `is_admin()` (still needed by policies) | false | RESULT false | Pass |
+| C45 | Citizen calls the push trigger function directly | Blocked | BLOCKED: permission denied for function push_new_notification | Pass |
+| C46 | Citizen calls the expert-alert trigger function directly | Blocked | BLOCKED: permission denied for function notify_experts_new_sighting | Pass |
+| C5 | Citizen inserts a sighting (triggers must still fire) | pending | RESULT pending | Pass |
+| A10, A12, V1 | Guest map, public local names and library still work | unchanged | 3 decimals / consent respected / 24 plants visible | Pass |

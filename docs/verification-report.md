@@ -118,6 +118,10 @@
    circle can be shown on the map.
    *Steps:* open Map → "1 expert-confirmed sighting"; Admin → Export → Export CSV → 1 row; Me → Badges → "3 confirmed".
    *Fix idea:* set the species on sightings 6 and 7 (or set them back to pending so an expert re-confirms them).
+   *Resolved 30 Oct 2026:* no species could be set honestly (Plant.id said *Etlingera coccinea*, which is not in
+   the library, and the expert never chose one), so both were deleted as early test data. Their reviews,
+   notifications, linked claim and points were removed too (Aisyah 220 → 100 points, still 2 badges). The map,
+   the export and the leaderboard now all show 1 confirmed sighting.
 2. **Leaked password protection is off in Supabase Auth (Low, security config).** Reported by the security advisor.
 3. **SECURITY DEFINER functions callable by `anon` (Low).** `is_admin` and `is_expert_or_admin` do not need to be
    public. The rest are intended or check roles inside.

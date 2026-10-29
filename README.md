@@ -44,7 +44,8 @@ app/src/main/java/my/ums/nunulo/
   ui/                      Compose screens + ViewModels, one folder per feature
   work/, push/             background upload (WorkManager), push notifications (FCM)
 supabase/functions/        Edge Function source (deployed copies)
-supabase/migrations/       SQL applied in Iterations 3-4
+supabase/migrations/       SQL applied in Iterations 3-5 (change history)
+supabase/schema.sql        full database snapshot; run it alone to rebuild the backend
 ```
 How the code fits together, design trade-offs and "what if" answers: `docs/CODE-GUIDE.md`.
 The backend (tables, security rules, server functions): `docs/backend-guide.md`.
