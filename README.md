@@ -20,7 +20,8 @@ Final Year Project, Universiti Malaysia Sabah.
 3. The Plant.id key is **not** in the app. Add it as a secret on the Supabase project
    (Dashboard → Edge Functions → Secrets → `PLANT_ID_API_KEY`). Until then the `identify` function answers in
    **demo mode** with a fixed example result.
-4. Password reset: in Supabase → Authentication → URL Configuration, add `nunulo://auth` to the redirect URLs.
+4. Sign-up confirmation and password reset: in Supabase → Authentication → URL Configuration, set **Site URL** to
+   `nunulo://auth` and add `nunulo://auth` and `nunulo://auth/reset` to the Redirect URLs (otherwise email links open `localhost:3000`).
    Reset emails to real users also need custom SMTP (the built-in sender only mails project team members).
 5. Run on a phone or an emulator with at least 4 GB RAM.
 6. Push notifications (optional; the app builds and runs without them):

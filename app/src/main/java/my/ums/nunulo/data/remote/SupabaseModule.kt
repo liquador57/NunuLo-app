@@ -9,7 +9,7 @@ import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.storage.Storage
 import my.ums.nunulo.BuildConfig
 
-/** Deep link that password-reset emails open (add it to Supabase Auth → URL Configuration). */
+/** Deep link that sign-up confirmation emails open (add it to Supabase Auth → URL Configuration → Redirect URLs). */
 const val AUTH_REDIRECT = "nunulo://auth"
 /** Password-reset links come back on their own path so the app knows to ask for a new password. */
 const val AUTH_RESET_REDIRECT = "nunulo://auth/reset"

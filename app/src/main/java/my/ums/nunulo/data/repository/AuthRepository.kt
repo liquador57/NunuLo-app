@@ -10,6 +10,7 @@ import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import my.ums.nunulo.data.remote.AUTH_REDIRECT
 import my.ums.nunulo.data.remote.AUTH_RESET_REDIRECT
 import my.ums.nunulo.data.remote.ProfileDto
 
@@ -32,7 +33,9 @@ class AuthRepository(private val supabase: SupabaseClient) {
 
     /** Returns true if the user is signed in straight away, false if email confirmation is needed. */
     suspend fun signUp(displayName: String, email: String, password: String): Result<Boolean> = runCatching {
-        supabase.auth.signUpWith(Email) {
+        // The confirmation email opens the app (nunulo://auth). Supabase only honours this if it is in
+        // Auth → URL Configuration → Redirect URLs; otherwise it falls back to the Site URL.
+        supabase.auth.signUpWith(Email, redirectUrl = AUTH_REDIRECT) {
             this.email = email.trim()
             this.password = password
             data = buildJsonObject { put("display_name", displayName.trim()) }
