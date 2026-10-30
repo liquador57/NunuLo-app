@@ -123,8 +123,10 @@
    notifications, linked claim and points were removed too (Aisyah 220 → 100 points, still 2 badges). The map,
    the export and the leaderboard now all show 1 confirmed sighting.
 2. **Leaked password protection is off in Supabase Auth (Low, security config).** Reported by the security advisor.
+   *30 Oct 2026:* accepted risk; the feature needs the paid Supabase Pro plan.
 3. **SECURITY DEFINER functions callable by `anon` (Low).** `is_admin` and `is_expert_or_admin` do not need to be
    public. The rest are intended or check roles inside.
+   *Fixed 30 Oct 2026* in `iteration5_advisor_fixes.sql` (pentest A8, A14 now blocked).
 4. **Library search shows no message when nothing matches (Low, UX).** Searching "zzzz" leaves an empty list with only
    "Works offline · 0 plants shown".
 5. **My sightings offline with no cache shows a connection error (Low, UX).** Offline on an account that has never

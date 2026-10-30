@@ -57,9 +57,9 @@
 
 | Item | Why it remains | Action |
 |------|----------------|--------|
-| **Leaked-password protection is off** | Dashboard-only setting | **You:** Supabase → Authentication → Providers → Email → enable *Prevent use of leaked passwords*, and set *Minimum password length* to 8 |
+| **Leaked-password protection is off** | Supabase offers the HaveIBeenPwned check only on the paid Pro plan; the project is on the free plan | Accepted risk (Low). Passwords still need the minimum length set in Auth |
 | `nunulo://auth/reset` must be an allowed redirect | Dashboard-only setting | **You:** Authentication → URL Configuration → add `nunulo://auth/**` |
-| Advisor: `is_admin` / `is_expert_or_admin` callable by anon | Needed by the public name-variants policy; they only return `false` for anonymous users | Accepted (information only) |
+| Advisor: `is_admin` / `is_expert_or_admin` callable by anon | No guest policy uses them any more | **Fixed 30 Oct 2026** (finding 14) |
 | Advisor: signed-in users can execute SECURITY DEFINER RPCs | Intentional API; each function checks the caller's role and ownership itself (tested C11–C13, C26, E2) | Accepted |
 | Advisor: `identify_requests` has RLS but no policies | Intentional: only server code may read or write it | Accepted |
 | Release build is not minified/obfuscated | Obfuscation is not a security control here (no secrets in the APK); enabling R8 needs keep rules for Ktor/serialization | Optional |
