@@ -288,7 +288,7 @@ private fun CreditsCard(credits: String) {
 private fun LazyListScope.libraryTab(plants: List<PlantEntity>, onEditPlant: (Long) -> Unit, onNewPlant: () -> Unit) {
     item { PrimaryButton("Add a plant", onClick = onNewPlant) }
     items(plants, key = { it.id }) { p ->
-        PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit") {
+        PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit", imageUrl = p.imageUrl) {
             onEditPlant(p.id)
         }
     }
