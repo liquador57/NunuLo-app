@@ -119,7 +119,7 @@ not security.
 
 | RPC | Who | Inputs | Checks / behaviour | App uses it for | Defined in |
 |---|---|---|---|---|---|
-| `review_sighting` | Expert/admin | sighting id, decision, confirmed plant id, feedback, citation id | Caller must be expert; locks the row (`for update`); **cannot review your own sighting**; sighting must be `pending`; decision must be confirmed / retake_requested / rejected; retake/reject **need a reason**; confirm needs a species. Inserts `expert_reviews`, updates the sighting. Confirm → **+50 points** and a notification; retake/reject → notification with the reason (no points removed) | Review screen | base schema |
+| `review_sighting` | Expert/admin | sighting id, decision, confirmed plant id, feedback, citation id | Caller must be expert; locks the row (`for update`); **cannot review your own sighting**; sighting must be `pending`; decision must be confirmed / retake_requested / rejected; retake/reject **need a reason**; confirm needs a species. Inserts `expert_reviews`, updates the sighting. Confirm → **+50 points** and a notification; retake → notification with the reason; reject → **−10 points** (`SIGHTING_REJECTED`, takes back the submission points) and a notification with the reason | Review screen | base schema |
 | `review_name_variant` | Expert/admin | id, `approved`/`rejected` | Not your own submission | Name review | base schema |
 | `label_claim` | Expert/admin | id, label `unverified` / `needs_research` / `rejected` | Not your own submission | Claim review | base schema |
 | `delete_community_item` | Expert/admin | kind `name`/`claim`, id | Unknown kind or missing id → error | Remove spam / withdrawn consent | `iteration4_must_fixes.sql` ~L31–46 |

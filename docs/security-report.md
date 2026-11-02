@@ -53,6 +53,12 @@
 - Photos are re-encoded before upload, which strips EXIF metadata (including the phone's GPS tag).
 - All SECURITY DEFINER functions pin `search_path = ''` (prevents search-path hijacking).
 
+## Retest of 2 November 2026
+
+The full results are in `verification/07-pentest-2026-11-02.md` in the FYP folder. Fixed and retested the same day
+(`iteration5_pentest_fixes.sql`, `iteration5_move_pg_net.sql`): local names and claims are capped at 10 per user per
+24 hours, a rejected sighting loses its +10 points, and `pg_net` moved out of the public schema.
+
 ## Accepted / remaining items
 
 | Item | Why it remains | Action |

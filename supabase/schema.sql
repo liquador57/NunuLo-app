@@ -1,4 +1,4 @@
--- NunuLo database schema: a snapshot of the live Supabase project (30 Oct 2026).
+-- NunuLo database schema: a snapshot of the live Supabase project (30 Oct 2026, updated 2 Nov 2026).
 --
 -- The files in migrations/ only hold the changes made from iteration 3 onwards. The first
 -- tables, policies and functions were created in the Supabase dashboard, so this file is the
@@ -13,7 +13,7 @@
 -- Generated from the database catalog (pg_get_functiondef, pg_policies, pg_get_triggerdef,
 -- pg_get_indexdef), then ordered so it runs top to bottom.
 
-create extension if not exists pg_net;
+create extension if not exists pg_net schema extensions;
 
 -- =========================================================================================
 -- Tables (foreign keys are added after all tables exist)
@@ -406,16 +406,20 @@ begin
   return new;
 end $function$;
 
-create or replace function public.before_community_insert()
- returns trigger
- language plpgsql
- security definer
- set search_path to ''
-as $function$
+create or replace function public.before_community_insert() returns trigger
+language plpgsql security definer set search_path to '' as $function$
 begin
   if tg_table_name = 'name_variants' then
+    if (select count(*) from public.name_variants
+        where submitted_by = new.submitted_by and created_at > now() - interval '1 day') >= 10 then
+      raise exception 'Daily local name limit reached (10 per day)';
+    end if;
     new.status := 'pending';
   else
+    if (select count(*) from public.community_claims
+        where submitted_by = new.submitted_by and created_at > now() - interval '1 day') >= 10 then
+      raise exception 'Daily claim limit reached (10 per day)';
+    end if;
     new.label := 'unverified';
   end if;
   new.created_at := now();
@@ -598,11 +602,7 @@ $function$;
 
 -- Expert actions.
 create or replace function public.review_sighting(p_sighting_id bigint, p_decision text, p_confirmed_plant_id bigint default null::bigint, p_feedback text default null::text, p_citation_id bigint default null::bigint)
- returns void
- language plpgsql
- security definer
- set search_path to ''
-as $function$
+returns void language plpgsql security definer set search_path to '' as $function$
 declare s public.sightings; plant_name text;
 begin
   if not public.is_expert_or_admin() then raise exception 'Only experts can review sightings'; end if;
@@ -635,8 +635,9 @@ begin
     insert into public.notifications (user_id, title, message)
     values (s.user_id, 'Retake requested', p_feedback);
   else
+    perform public.add_points(s.user_id, -10, 'Sighting rejected', 'SIGHTING_REJECTED');
     insert into public.notifications (user_id, title, message)
-    values (s.user_id, 'Sighting not accepted', p_feedback);
+    values (s.user_id, 'Sighting not accepted', p_feedback || ' The 10 points for this sighting were taken back.');
   end if;
 end $function$;
 
