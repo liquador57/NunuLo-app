@@ -36,11 +36,14 @@ import kotlinx.serialization.json.Json
 import my.ums.nunulo.data.local.PlantEntity
 import my.ums.nunulo.data.remote.AnalyticsDto
 import my.ums.nunulo.data.remote.CitationDto
+import my.ums.nunulo.data.remote.ExpertForm
+import my.ums.nunulo.data.remote.ExpertProfileDto
 import my.ums.nunulo.data.remote.ExportRow
 import my.ums.nunulo.data.remote.NewCitation
 import my.ums.nunulo.data.remote.PlantIdUsage
 import my.ums.nunulo.data.remote.ProfileDto
 import my.ums.nunulo.data.repository.AdminRepository
+import my.ums.nunulo.data.repository.ExpertRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.ui.components.PlantRow
 import my.ums.nunulo.ui.components.PrimaryButton
@@ -60,7 +63,7 @@ import my.ums.nunulo.ui.theme.NunuColors
 
 /** The admin home tabs, in the order they are shown. */
 enum class AdminTab(val label: String) {
-    LIBRARY("Library"), ANALYTICS("Analytics"), SOURCES("Sources"), USERS("User roles"), EXPORT("Export")
+    LIBRARY("Library"), EXPERTS("Experts"), SOURCES("Sources"), USERS("User roles"), ANALYTICS("Analytics"), EXPORT("Export")
 }
 
 /** The two roles an admin can move another user between. */
@@ -70,6 +73,7 @@ private val ASSIGNABLE_ROLES = listOf("citizen", "expert")
 class AdminViewModel(
     private val admin: AdminRepository,
     private val library: LibraryRepository,
+    private val experts: ExpertRepository,
     /** The signed-in user; their own role cannot be changed. */
     val myUserId: String? = null,
     /** Admins see every tab. Experts only curate the library (Library and Sources). */
@@ -84,6 +88,9 @@ class AdminViewModel(
     var citations by mutableStateOf<List<CitationDto>>(emptyList())
         private set
     var analytics by mutableStateOf<AnalyticsDto?>(null)
+        private set
+    /** Every expert application (admins only). */
+    var applications by mutableStateOf<List<ExpertProfileDto>>(emptyList())
         private set
     var message by mutableStateOf<String?>(null)
         private set
@@ -102,6 +109,7 @@ class AdminViewModel(
             if (isAdmin) {
                 admin.users().onSuccess { users = it }.onFailure { message = "Could not load users." }
                 admin.analytics().onSuccess { analytics = it }
+                experts.applications().onSuccess { applications = it }
             }
         }
     }
@@ -159,6 +167,30 @@ class AdminViewModel(
             }.onFailure { message = "Could not export. Check your connection." }
         }
     }
+
+    /** Approves or rejects an expert application. [note] records how the credentials were checked. */
+    fun decideExpert(application: ExpertProfileDto, approve: Boolean, note: String) {
+        viewModelScope.launch {
+            experts.decide(application.userId, approve, note)
+                .onSuccess { message = "${application.fullName} was ${if (approve) "approved" else "not approved"}." }
+                .onFailure { e -> message = dbMessage(e, "Could not save the decision. Check your connection.") }
+            load()
+        }
+    }
+
+    /** Enters an expert's details on their behalf; it becomes a waiting application to approve. */
+    fun enterExpert(user: ProfileDto, form: ExpertForm, isDemo: Boolean) {
+        viewModelScope.launch {
+            experts.enterForUser(user.id, form, isDemo)
+                .onSuccess { message = "Saved. Approve it below, with a note on how you checked." }
+                .onFailure { e -> message = dbMessage(e, "Could not save the expert's details.") }
+            load()
+        }
+    }
+
+    /** True when [user] has an approved expert application, so the Expert role can be chosen for them. */
+    fun hasApprovedApplication(user: ProfileDto): Boolean =
+        applications.any { it.userId == user.id && it.status == "approved" }
 
     /** Changes another user's role (admins only; the database also refuses self-changes and admin changes). */
     fun setRole(user: ProfileDto, role: String) {
@@ -221,6 +253,8 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     var editing by remember { mutableStateOf<CitationDto?>(null) }
     var deleting by remember { mutableStateOf<CitationDto?>(null) }
     var roleChange by remember { mutableStateOf<Pair<ProfileDto, String>?>(null) }
+    var deciding by remember { mutableStateOf<Pair<ExpertProfileDto, Boolean>?>(null) }
+    var addingExpert by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -236,8 +270,31 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
             AdminTab.ANALYTICS -> analyticsTab(vm.analytics)
             AdminTab.SOURCES -> sourcesTab(vm, onEdit = { editing = it }, onDelete = { deleting = it })
             AdminTab.EXPORT -> exportTab(onExport = { asJson -> vm.export(context, asJson) })
-            AdminTab.USERS -> usersTab(vm.users, vm.myUserId, onRoleChosen = { user, role -> roleChange = user to role })
+            AdminTab.USERS -> usersTab(
+                vm.users, vm.myUserId, canBeExpert = vm::hasApprovedApplication,
+                onRoleChosen = { user, role -> roleChange = user to role },
+            )
+            AdminTab.EXPERTS -> expertsTab(
+                vm.applications,
+                onDecide = { application, approve -> deciding = application to approve },
+                onAdd = { addingExpert = true },
+            )
         }
+    }
+
+    deciding?.let { (application, approve) ->
+        DecideExpertDialog(
+            application, approve,
+            onConfirm = { note -> deciding = null; vm.decideExpert(application, approve, note) },
+            onDismiss = { deciding = null },
+        )
+    }
+    if (addingExpert) {
+        AddExpertDialog(
+            candidates = vm.users.filter { it.role == "citizen" },
+            onSave = { user, form, isDemo -> addingExpert = false; vm.enterExpert(user, form, isDemo) },
+            onDismiss = { addingExpert = false },
+        )
     }
 
     editing?.let { c ->
@@ -314,9 +371,12 @@ private fun LazyListScope.exportTab(onExport: (asJson: Boolean) -> Unit) {
 private fun LazyListScope.usersTab(
     users: List<ProfileDto>,
     myUserId: String?,
+    canBeExpert: (ProfileDto) -> Boolean,
     onRoleChosen: (ProfileDto, String) -> Unit,
 ) {
-    items(users, key = { it.id }) { u -> UserRoleCard(u, isMe = u.id == myUserId, onRoleChosen = onRoleChosen) }
+    items(users, key = { it.id }) { u ->
+        UserRoleCard(u, isMe = u.id == myUserId, canBeExpert = canBeExpert(u), onRoleChosen = onRoleChosen)
+    }
 }
 
 /**
@@ -325,7 +385,7 @@ private fun LazyListScope.usersTab(
  * Tapping a chip only asks for confirmation; the change happens in the dialog.
  */
 @Composable
-private fun UserRoleCard(u: ProfileDto, isMe: Boolean, onRoleChosen: (ProfileDto, String) -> Unit) {
+private fun UserRoleCard(u: ProfileDto, isMe: Boolean, canBeExpert: Boolean, onRoleChosen: (ProfileDto, String) -> Unit) {
     SectionCard {
         Text(u.displayName, fontWeight = FontWeight.SemiBold)
         Text("${u.reputationPoints} points", color = NunuColors.TextSecondary, fontSize = 13.sp)
@@ -338,9 +398,22 @@ private fun UserRoleCard(u: ProfileDto, isMe: Boolean, onRoleChosen: (ProfileDto
                 "Admin · an admin's role cannot be changed in the app.",
                 color = NunuColors.TextSecondary, fontSize = 13.sp,
             )
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ASSIGNABLE_ROLES.forEach { r ->
-                    FilterChip(u.role == r, { if (u.role != r) onRoleChosen(u, r) }, label = { Text(r.capitalised()) })
+            else -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ASSIGNABLE_ROLES.forEach { r ->
+                        // "Expert" can only be chosen for someone whose credentials an admin has approved.
+                        val allowed = r != "expert" || canBeExpert || u.role == "expert"
+                        FilterChip(
+                            u.role == r, { if (u.role != r) onRoleChosen(u, r) },
+                            enabled = allowed, label = { Text(r.capitalised()) },
+                        )
+                    }
+                }
+                if (u.role != "expert" && !canBeExpert) {
+                    Text(
+                        "Needs an approved expert application first (Experts tab).",
+                        color = NunuColors.TextSecondary, fontSize = 13.sp,
+                    )
                 }
             }
         }

@@ -7,6 +7,7 @@ import my.ums.nunulo.data.remote.createNunuLoSupabase
 import my.ums.nunulo.data.repository.AdminRepository
 import my.ums.nunulo.data.repository.AuthRepository
 import my.ums.nunulo.data.repository.ConsentStore
+import my.ums.nunulo.data.repository.ExpertRepository
 import my.ums.nunulo.data.repository.IdentifyRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.LocationProvider
@@ -39,6 +40,7 @@ class AppContainer(context: Context) {
     val reviewRepository = ReviewRepository(supabase)
     val notificationRepository = NotificationRepository(supabase)
     val adminRepository = AdminRepository(supabase)
+    val expertRepository = ExpertRepository(supabase)
     val mapRepository = MapRepository(supabase)
     val progressRepository = ProgressRepository(supabase)
     val pushRegistrar = PushRegistrar(context, supabase)

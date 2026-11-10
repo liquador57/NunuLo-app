@@ -35,6 +35,11 @@ private val KNOWN_DB_REFUSALS = listOf(
     "Only admins",
     "Only your own pending sightings",
     "The app needs at least one admin",
+    "needs an approved expert application",
+    "Only a credentialed expert",
+    "already been decided",
+    "cannot be made an expert",
+    "Say how the credentials were checked",
 )
 
 /** The first line of a database error that matches a known refusal (e.g. raised by an RPC), or [fallback]. */

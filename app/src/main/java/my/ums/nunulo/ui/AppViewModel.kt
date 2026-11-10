@@ -14,6 +14,7 @@ import my.ums.nunulo.data.repository.AuthRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.NotificationRepository
 import my.ums.nunulo.data.repository.AdminRepository
+import my.ums.nunulo.data.repository.ExpertRepository
 import my.ums.nunulo.data.repository.ReviewRepository
 import my.ums.nunulo.data.repository.SightingRepository
 import my.ums.nunulo.ui.admin.describeUsage
@@ -58,6 +59,7 @@ class AppViewModel(
     private val push: PushRegistrar,
     private val sightings: SightingRepository,
     private val admin: AdminRepository,
+    private val experts: ExpertRepository,
 ) : ViewModel() {
 
     // --- Session ---
@@ -178,9 +180,12 @@ class AppViewModel(
                 reviews.pendingNames().onSuccess { _namesWaiting.value = it.size }
                 reviews.unlabelledClaims().onSuccess { _claimsWaiting.value = it.size }
             }
-            "admin" -> admin.plantIdUsage()
-                .onSuccess { _credits.value = describeUsage(it) }
-                .onFailure { _credits.value = "Could not check Plant.id credits." }
+            "admin" -> {
+                experts.applications().onSuccess { list -> _pendingApplications.value = list.count { it.status == "pending" } }
+                admin.plantIdUsage()
+                    .onSuccess { _credits.value = describeUsage(it) }
+                    .onFailure { _credits.value = "Could not check Plant.id credits." }
+            }
             else -> {
                 // Offline, fall back to the list saved on the phone so Home still shows the numbers.
                 val mine = sightings.mySightings().getOrNull() ?: sightings.cachedMySightings()

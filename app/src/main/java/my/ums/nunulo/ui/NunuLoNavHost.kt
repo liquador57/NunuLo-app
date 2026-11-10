@@ -53,6 +53,8 @@ import my.ums.nunulo.ui.auth.ResetPasswordViewModel
 import my.ums.nunulo.ui.auth.SignInScreen
 import my.ums.nunulo.ui.auth.SignInViewModel
 import my.ums.nunulo.ui.components.ScreenHeader
+import my.ums.nunulo.ui.expert.ExpertApplyScreen
+import my.ums.nunulo.ui.expert.ExpertApplyViewModel
 import my.ums.nunulo.ui.expert.ExpertQueueScreen
 import my.ums.nunulo.ui.expert.ExpertQueueViewModel
 import my.ums.nunulo.ui.expert.ExpertReviewScreen
@@ -106,6 +108,8 @@ object Routes {
     const val PROGRESS = "progress"
     const val RESET_PASSWORD = "reset"
     const val SAVED = "saved"
+    /** Me → Apply to review as an expert. */
+    const val EXPERT_APPLY = "apply-expert"
     fun plant(id: Long) = "plant/$id"
     fun expertReview(id: Long) = "expert/$id"
     /** id = -1 creates a new plant. */
@@ -140,7 +144,7 @@ fun NunuLoNavHost() {
         AppViewModel(
             container.authRepository, container.libraryRepository, container.workspaceRepository,
             container.notificationRepository, container.reviewRepository, container.pushRegistrar,
-            container.sightingRepository, container.adminRepository,
+            container.sightingRepository, container.adminRepository, container.expertRepository,
         )
     }
 
@@ -379,7 +383,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             val isAdmin = session.profile?.role == "admin"
             val vm: AdminViewModel = viewModel {
                 AdminViewModel(
-                    container.adminRepository, container.libraryRepository,
+                    container.adminRepository, container.libraryRepository, container.expertRepository,
                     container.authRepository.currentUserId(), isAdmin,
                 )
             }
@@ -438,7 +442,19 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
                     }
                 },
                 onCuration = { nav.navigate(Routes.ADMIN) },
+                // Experts and admins have nothing to apply for, so the row is hidden for them.
+                onApplyExpert = if (session.profile?.role == "citizen") {
+                    { nav.navigate(Routes.EXPERT_APPLY) }
+                } else null,
             )
+        }
+        composable(Routes.EXPERT_APPLY) {
+            val vm: ExpertApplyViewModel = viewModel { ExpertApplyViewModel(container.expertRepository) }
+            ExpertApplyScreen(vm, onBack = {
+                // An approval changes the role, so re-read the profile on the way out.
+                appVm.reloadProfile()
+                nav.popBackStack()
+            })
         }
     }
 }
