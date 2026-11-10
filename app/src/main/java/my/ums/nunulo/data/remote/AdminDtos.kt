@@ -18,6 +18,14 @@ data class PlantIdUsage(
     @SerialName("can_use") val canUse: Boolean? = null,
 )
 
+/** Reply of the `import-gbif` Edge Function: how many herbarium records were fetched, and which plants failed. */
+@Serializable
+data class GbifImportResult(
+    val imported: Int = 0,
+    val plants: Int = 0,
+    val failed: List<String> = emptyList(),
+)
+
 /** Admin analytics from the `admin_analytics` RPC (counts, review turnaround, AI-vs-expert agreement). */
 @Serializable
 data class AnalyticsDto(

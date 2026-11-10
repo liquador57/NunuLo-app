@@ -110,6 +110,21 @@ data class NewPlantCitation(
     val page: String?,
 )
 
+/** One published record from the `public_reference_localities` RPC (sensitive plants are left out by the server). */
+@Serializable
+data class ReferenceLocalityDto(
+    val id: Long,
+    @SerialName("plant_id") val plantId: Long,
+    @SerialName("source_type") val sourceType: String,
+    val latitude: Double,
+    val longitude: Double,
+    val precision: String = "exact",
+    @SerialName("locality_text") val localityText: String? = null,
+    val label: String,
+    @SerialName("event_year") val eventYear: Int? = null,
+    @SerialName("gbif_key") val gbifKey: Long? = null,
+)
+
 /** Who signed a library entry off, from the `public_plant_reviews` RPC (only signed-off entries are returned). */
 @Serializable
 data class PlantReviewDto(

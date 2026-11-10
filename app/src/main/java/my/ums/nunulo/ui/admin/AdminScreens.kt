@@ -91,6 +91,32 @@ class AdminViewModel(
         private set
     var analytics by mutableStateOf<AnalyticsDto?>(null)
         private set
+    /** How many published (herbarium) records each plant has on the map, by plant id. */
+    var referenceCounts by mutableStateOf<Map<Long, Int>>(emptyMap())
+        private set
+    /** One line about the last GBIF fetch, or about what is on the map now. */
+    var gbifStatus by mutableStateOf<String?>(null)
+        private set
+    var importingGbif by mutableStateOf(false)
+        private set
+
+    /** Asks the server to fetch herbarium records from GBIF for every plant, then re-syncs the library. */
+    fun importGbif() {
+        if (importingGbif) return
+        viewModelScope.launch {
+            importingGbif = true
+            gbifStatus = "Fetching from GBIF… this can take a minute."
+            admin.importGbif()
+                .onSuccess { r ->
+                    gbifStatus = "Fetched ${r.imported} records for ${r.plants} plants." +
+                        if (r.failed.isEmpty()) "" else " Could not fetch: ${r.failed.joinToString()}. Try again later."
+                }
+                .onFailure { gbifStatus = "Could not reach GBIF. Check your connection and try again." }
+            importingGbif = false
+            load()
+        }
+    }
+
     /** Every expert application (admins only). */
     var applications by mutableStateOf<List<ExpertProfileDto>>(emptyList())
         private set
@@ -107,6 +133,7 @@ class AdminViewModel(
         viewModelScope.launch {
             library.refresh()
             plants = library.plantsById().values.sortedBy { it.localName }
+            referenceCounts = library.referenceCounts()
             admin.citations().onSuccess { citations = it }
             if (isAdmin) {
                 admin.users().onSuccess { users = it }.onFailure { message = "Could not load users." }
@@ -270,7 +297,7 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
         when (vm.tab) {
             AdminTab.LIBRARY -> libraryTab(
-                vm.plants, onlyAwaitingReview, onToggleAwaiting = { onlyAwaitingReview = !onlyAwaitingReview },
+                vm, onlyAwaitingReview, onToggleAwaiting = { onlyAwaitingReview = !onlyAwaitingReview },
                 onEditPlant, onNewPlant,
             )
             AdminTab.ANALYTICS -> analyticsTab(vm.analytics)
@@ -349,13 +376,30 @@ private fun CreditsCard(credits: String) {
 
 /** Library tab: an "Add a plant" button and every plant, tap to edit. */
 private fun LazyListScope.libraryTab(
-    plants: List<PlantEntity>,
+    vm: AdminViewModel,
     onlyAwaitingReview: Boolean,
     onToggleAwaiting: () -> Unit,
     onEditPlant: (Long) -> Unit,
     onNewPlant: () -> Unit,
 ) {
+    val plants = vm.plants
     item { PrimaryButton("Add a plant", onClick = onNewPlant) }
+    item {
+        // The map's "published records" layer: herbarium specimens from GBIF. Only admins can fetch them.
+        SectionCard {
+            Text("Herbarium records (GBIF)", fontWeight = FontWeight.SemiBold)
+            Text(
+                vm.gbifStatus ?: "${vm.referenceCounts.values.sum()} records for ${vm.referenceCounts.size} plants are on the map.",
+                color = NunuColors.TextSecondary, fontSize = 13.sp,
+            )
+            if (vm.isAdmin) {
+                SecondaryButton(
+                    if (vm.importingGbif) "Fetching…" else "Fetch herbarium records (GBIF)",
+                    onClick = vm::importGbif, enabled = !vm.importingGbif,
+                )
+            }
+        }
+    }
     // Entries no real expert has signed off yet; the filter lets an expert work through just those.
     val awaiting = plants.filter { !isExpertReviewed(it.reviewedByLabel, it.reviewIsDemo) }
     item {
@@ -366,7 +410,8 @@ private fun LazyListScope.libraryTab(
     }
     items(if (onlyAwaitingReview) awaiting else plants, key = { it.id }) { p ->
         val status = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo)
-        PlantRow(p.localName, p.scientificName, "$status · tap to edit", imageUrl = p.imageUrl) {
+        val records = vm.referenceCounts[p.id] ?: 0
+        PlantRow(p.localName, p.scientificName, "$records records · $status", imageUrl = p.imageUrl) {
             onEditPlant(p.id)
         }
     }
