@@ -120,6 +120,13 @@ fun IdentifyScreen(
                 IdentifyState.Idle -> IdleContent(::startCamera, ::startGallery, cameraError)
                 is IdentifyState.Working -> WorkingContent(s.message)
                 is IdentifyState.Failed -> FailedContent(s.message, onTryAgain = vm::reset, onSearchLibrary)
+                is IdentifyState.NotPlant -> NotPlantContent(s.photo, onTryAgain = vm::reset)
+                is IdentifyState.Unsure -> UnsureContent(
+                    photo = s.photo,
+                    onTryAgain = vm::reset,
+                    onSearchLibrary = onSearchLibrary,
+                    onSendToExpert = { onLogSighting(s.toDraft()) },
+                )
                 is IdentifyState.Offline -> OfflineContent(
                     photo = s.photo,
                     onSaveWithoutId = { onLogSighting(s.toDraft()) },
@@ -194,6 +201,42 @@ private fun FailedContent(message: String, onTryAgain: () -> Unit, onSearchLibra
     SecondaryButton("Search the library", onClick = onSearchLibrary)
 }
 
+/**
+ * The server's gate says this is not a plant. No species is shown and there is deliberately no way to log a
+ * sighting from here. "Try again" goes back to the camera, so the same photo is never sent twice.
+ */
+@Composable
+private fun NotPlantContent(photo: File, onTryAgain: () -> Unit) {
+    PhotoPreview(photo)
+    Callout(
+        Icons.Filled.Warning, "This doesn't look like a plant",
+        "No species is suggested for this photo. Fill the frame with the leaves or flowers of one plant, " +
+            "in good light, and try again.",
+        NunuColors.WarningSoft, NunuColors.Warning,
+    )
+    PrimaryButton("Try again", onClick = onTryAgain)
+}
+
+/** It is a plant, but the photo was too unclear to name. An expert can still be asked to name it. */
+@Composable
+private fun UnsureContent(
+    photo: File,
+    onTryAgain: () -> Unit,
+    onSearchLibrary: () -> Unit,
+    onSendToExpert: () -> Unit,
+) {
+    PhotoPreview(photo)
+    Callout(
+        Icons.Filled.Warning, "We couldn't identify this plant",
+        "The photo wasn't clear enough to name a species. Try a closer photo of the leaves or flowers in " +
+            "good light, or send it to an expert to name.",
+        NunuColors.WarningSoft, NunuColors.Warning,
+    )
+    PrimaryButton("Try again", onClick = onTryAgain)
+    SecondaryButton("Search the library", onClick = onSearchLibrary)
+    SecondaryButton("Send to an expert without an ID", onClick = onSendToExpert)
+}
+
 /** No internet: the photo is kept so the user can still log the sighting for an expert to name later. */
 @Composable
 private fun OfflineContent(
@@ -209,7 +252,7 @@ private fun OfflineContent(
             "or find the plant yourself in the offline library.",
         NunuColors.WarningSoft, NunuColors.Warning,
     )
-    PrimaryButton("Save sighting without ID (+10 pts)", onClick = onSaveWithoutId)
+    PrimaryButton("Save sighting without ID", onClick = onSaveWithoutId)
     SecondaryButton("Find it in the library", onClick = onSearchLibrary)
     SecondaryButton("Try again", onClick = onTryAgain)
 }
@@ -246,7 +289,7 @@ private fun ResultContent(
     CandidateList(ui.outcome.candidates, ui.selected, onSelect = vm::selectCandidate)
     LibraryMatchSection(ui.match, ui.selected.scientificName, onOpenPlant, onSearchLibrary)
     SecondaryButton(
-        if (ui.match != null) "Log this sighting (+10 pts)" else "Log sighting anyway (+10 pts)",
+        if (ui.match != null) "Log this sighting" else "Log sighting anyway",
         onClick = { onLogSighting(ui.toDraft()) },
     )
     SecondaryButton("Identify another plant", onClick = vm::reset)

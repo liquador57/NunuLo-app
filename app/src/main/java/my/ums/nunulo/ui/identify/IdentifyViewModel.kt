@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import my.ums.nunulo.data.local.PlantEntity
 import my.ums.nunulo.data.repository.Candidate
 import my.ums.nunulo.data.repository.GeoPoint
+import my.ums.nunulo.data.repository.IdentifyKind
 import my.ums.nunulo.data.repository.IdentifyOutcome
 import my.ums.nunulo.data.repository.IdentifyRepository
 import my.ums.nunulo.data.repository.LibraryRepository
@@ -51,18 +52,38 @@ data class IdentifyResultUi(
 
 /**
  * The steps of identifying, as a sealed type so the screen's `when` must handle every case.
- * Flow: Idle → Working → (Result | Failed | Offline) → back to Idle with [IdentifyViewModel.reset].
+ * Flow: Idle → Working → (Result | NotPlant | Unsure | Failed | Offline) → back to Idle with
+ * [IdentifyViewModel.reset].
  */
 sealed interface IdentifyState {
     data object Idle : IdentifyState
     data class Working(val message: String) : IdentifyState
     data class Result(val ui: IdentifyResultUi) : IdentifyState
     data class Failed(val message: String) : IdentifyState
+    /** The server gate says the photo is not a plant: no species is shown and nothing can be logged from it. */
+    data class NotPlant(val photo: File) : IdentifyState
+    /** A plant, but too unclear to name. The photo is kept so it can be sent to an expert without an ID. */
+    data class Unsure(val photo: File, val location: GeoPoint?) : IdentifyState {
+        fun toDraft() = SightingDraft(photo, location, plant = null, apiSpecies = null, apiConfidence = null)
+    }
     /** No internet: the photo is kept so the sighting can still be saved for an expert to name. */
     data class Offline(val photo: File, val location: GeoPoint?) : IdentifyState {
         fun toDraft() = SightingDraft(photo, location, plant = null, apiSpecies = null, apiConfidence = null)
     }
 }
+
+/**
+ * Which state a finished identification shows. [match] is the library entry for the best candidate and is only
+ * looked up for an identified result. Kept outside the ViewModel so it can be unit-tested without coroutines.
+ */
+internal fun resultState(photo: File, location: GeoPoint?, outcome: IdentifyOutcome, match: PlantEntity?): IdentifyState =
+    when (outcome.kind) {
+        IdentifyKind.NOT_PLANT -> IdentifyState.NotPlant(photo)
+        IdentifyKind.UNSURE -> IdentifyState.Unsure(photo, location)
+        // Plant.id lists its suggestions most likely first, so the first one is its best guess.
+        IdentifyKind.IDENTIFIED ->
+            IdentifyState.Result(IdentifyResultUi(photo, location, outcome, outcome.candidates.first(), match))
+    }
 
 /**
  * Holds the identify flow as a [StateFlow]. The screen collects it with `collectAsStateWithLifecycle()`, so the
@@ -82,8 +103,10 @@ class IdentifyViewModel(
      * Runs one identification for [photo]:
      * 1. Read GPS (may be null if permission was refused; identifying still works without it).
      * 2. Send the photo to the server, which calls Plant.id and counts the daily limit.
-     * 3. Take the most likely candidate and look it up in the local cited library ([LibraryRepository.findMatch]
-     *    compares the scientific name and listed synonyms). No match means "not a documented medicinal plant".
+     * 3. If the server's gate refused the photo (not a plant, or too unclear), show that and stop: no species.
+     * 4. Otherwise take the most likely candidate and look it up in the local cited library
+     *    ([LibraryRepository.findMatch] compares the scientific name and listed synonyms). No match means
+     *    "not a documented medicinal plant".
      */
     fun onPhotoReady(photo: File) {
         viewModelScope.launch {
@@ -92,14 +115,11 @@ class IdentifyViewModel(
             _state.value = IdentifyState.Working("Identifying the plant…")
             identify.identify(photo, geo?.latitude, geo?.longitude)
                 .onSuccess { outcome ->
-                    // Plant.id lists its suggestions most likely first, so the first one is its best guess.
-                    val top = outcome.candidates.firstOrNull()
-                    _state.value = if (top == null) {
-                        IdentifyState.Failed("No plant was recognised. Try a closer photo of the leaves or flowers.")
-                    } else {
-                        val match = library.findMatch(top.scientificName)
-                        IdentifyState.Result(IdentifyResultUi(photo, geo, outcome, top, match))
-                    }
+                    // The library is only searched when the server actually named a species.
+                    val match = if (outcome.kind == IdentifyKind.IDENTIFIED) {
+                        library.findMatch(outcome.candidates.first().scientificName)
+                    } else null
+                    _state.value = resultState(photo, geo, outcome, match)
                 }
                 .onFailure { e ->
                     _state.value = when (e) {
