@@ -1,20 +1,34 @@
 package my.ums.nunulo.ui.sightings
 
-import android.Manifest
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Forest
+import androidx.compose.material.icons.filled.Grass
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Water
+import androidx.compose.material.icons.filled.Yard
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -23,231 +37,367 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.launch
-import my.ums.nunulo.data.repository.FieldLimits
-import my.ums.nunulo.data.repository.GeoPoint
-import my.ums.nunulo.data.repository.LocationProvider
-import my.ums.nunulo.data.repository.SightingDraft
-import my.ums.nunulo.data.repository.SightingRepository
+import my.ums.nunulo.data.repository.PhotoSource
 import my.ums.nunulo.ui.components.Callout
+import my.ums.nunulo.ui.components.ConfirmDialog
+import my.ums.nunulo.ui.components.HelpButton
+import my.ums.nunulo.ui.components.PhotoThumb
+import my.ums.nunulo.ui.components.PhotoViewer
 import my.ums.nunulo.ui.components.Pill
-import my.ums.nunulo.ui.components.PlantRow
 import my.ums.nunulo.ui.components.PrimaryButton
 import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
+import my.ums.nunulo.ui.components.StepIndicator
+import my.ums.nunulo.ui.components.copyToCache
+import my.ums.nunulo.ui.components.rememberCamera
+import my.ums.nunulo.ui.theme.MIN_TOUCH
 import my.ums.nunulo.ui.theme.NunuColors
+import my.ums.nunulo.ui.theme.NunuSpace
+import my.ums.nunulo.ui.theme.NunuType
+import java.io.File
 
-// Screen + ViewModel: "Log a sighting". After identifying a plant the user adds GPS location, optional local name,
-// who shared the knowledge (with their consent) and an optional traditional-use claim. Submitting saves it in the
-// local Room queue first; the upload worker sends it to Supabase when the phone is online.
+// Screen: "Log a sighting", in four short steps with a step indicator, so the user always knows where they are
+// (Nielsen heuristic 1) and each screen asks for one thing (heuristic 8):
+//   1 Photos    - the plant photo (already taken) and a second, wider photo of the surroundings
+//   2 Where     - the captured location, where the plant is growing, and the blur switch
+//   3 Knowledge - an optional local name, knowledge holder and heard use
+//   4 Send      - everything to check, with a shortcut back to each answer
+// The sighting is saved on the phone first and uploaded when online. State lives in LogSightingViewModel.
 
-/**
- * Form state for logging one sighting from [draft] (the photo and Plant.id result).
- * Text fields are cut to [FieldLimits] as the user types. Those limits are the same numbers the database checks,
- * so a queued sighting can never be rejected later for being too long, after the user has already left the screen.
- */
-class LogSightingViewModel(
-    val draft: SightingDraft,
-    private val sightings: SightingRepository,
-    private val location: LocationProvider,
-) : ViewModel() {
-    var geo by mutableStateOf(draft.location)
-        private set
-
-    /** On by default (privacy first): the public map shows a rough area, not the exact spot. */
-    var blurLocation by mutableStateOf(true)
-    var localName by mutableStateOf(draft.plant?.localName.orEmpty())
-    var district by mutableStateOf("")
-    var sourcePerson by mutableStateOf("")
-
-    /** The named source person agreed to share this knowledge with credit. Required only when a person is named. */
-    var consent by mutableStateOf(false)
-    var claim by mutableStateOf("")
-    var error by mutableStateOf<String?>(null)
-        private set
-    var saving by mutableStateOf(false)
-        private set
-
-    /** Called after the location permission dialog; keeps the old point if no fix is available. */
-    fun refreshLocation() {
-        viewModelScope.launch { geo = location.current() ?: geo }
-    }
-
-    /**
-     * Checks the form and saves the sighting to the offline queue, then calls [onDone].
-     * Consent rule: if the user names who shared the knowledge, that person must have agreed to be credited
-     * (indigenous knowledge belongs to its community, so it is never published under a name without consent).
-     */
-    fun submit(onDone: () -> Unit) {
-        if (saving) return // a double tap must not queue the sighting twice
-        val point = geo
-        error = when {
-            point == null -> "A GPS location is needed to log a sighting. Allow location and try again."
-            sourcePerson.isNotBlank() && !consent -> "Tick the box to confirm the person agreed to share this."
-            else -> null
-        }
-        // `point == null` is repeated so Kotlin knows `point` is not null below.
-        if (error != null || point == null) return
-        saving = true
-        viewModelScope.launch {
-            runCatching {
-                sightings.queue(
-                    draft, point, blurLocation,
-                    // A local name variant only makes sense for a plant in the library.
-                    localName = if (draft.plant != null && localName != draft.plant.localName) localName else null,
-                    district = district, sourcePerson = sourcePerson, consentGiven = consent, claimText = claim,
-                )
-            }.onSuccess { onDone() }
-                .onFailure { error = "Could not save the sighting on this phone." }
-            saving = false
-        }
-    }
-}
-
-/** The "Log a sighting" form. [onDone] runs after the sighting is safely saved on the phone. */
+/** The four-step form. [onBack] leaves the flow; [onDone] runs after the sighting is safely saved on the phone. */
 @Composable
 fun LogSightingScreen(vm: LogSightingViewModel, onBack: () -> Unit, onDone: () -> Unit) {
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        vm.refreshLocation()
+    var confirmLeave by remember { mutableStateOf(false) }
+    // Which photo the full-screen viewer is showing (0 = plant, 1 = surroundings), or null when it is closed.
+    var viewing by remember { mutableStateOf<Int?>(null) }
+
+    // Back goes one step. On the first step it leaves, asking first if anything would be lost.
+    val goBack = {
+        if (!vm.back()) {
+            if (vm.hasEntries) confirmLeave = true else onBack()
+        }
     }
-    val plant = vm.draft.plant
+    BackHandler(onBack = goBack)
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-    ) {
-        ScreenHeader("Log a sighting", onBack = onBack)
-        PlantRow(
-            title = plant?.localName ?: if (vm.draft.apiSpecies == null) "Not identified yet" else "Not in the library",
-            scientificName = vm.draft.apiSpecies ?: "An expert will identify it",
-            meta = vm.draft.apiConfidence?.let { "Plant.id ${it.toInt()}% match" },
-            onClick = null,
+    if (confirmLeave) {
+        ConfirmDialog(
+            title = "Leave without sending?",
+            lossText = "The surroundings photo and your answers for this sighting will be lost.",
+            confirmLabel = "Leave",
+            dismissLabel = "Keep going",
+            onConfirm = { confirmLeave = false; onBack() },
+            onDismiss = { confirmLeave = false },
         )
+    }
+    viewing?.let { index ->
+        PhotoViewer(
+            photos = listOfNotNull("Plant photo" to vm.draft.photo, vm.form.contextPhoto?.let { "Surroundings photo" to it }),
+            startIndex = index,
+            onClose = { viewing = null },
+        )
+    }
 
-        LocationCard(
-            geo = vm.geo,
-            blurLocation = vm.blurLocation,
-            onBlurChange = { vm.blurLocation = it },
-            onAllowLocation = {
-                askLocation.launch(
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
-                )
-            },
-        )
-
-        OutlinedTextField(
-            vm.district, { vm.district = it.take(FieldLimits.DISTRICT) },
-            label = { Text("District or village (optional)") },
-            singleLine = true, modifier = Modifier.fillMaxWidth(),
-        )
-        // Suggesting a local name only makes sense for a plant that is already in the library.
-        if (plant != null) {
-            OutlinedTextField(
-                vm.localName, { vm.localName = it.take(FieldLimits.LOCAL_NAME) },
-                label = { Text("Local name you know (optional)") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(NunuSpace.m)) {
+        ScreenHeader("Log a sighting", onBack = goBack) {
+            HelpButton(
+                "Logging a sighting",
+                listOf(
+                    "Take two photos: the plant up close, then a wider one showing where it is growing.",
+                    "Only plants growing wild are shown on the map. An expert decides this from your photos.",
+                    "A photo from the gallery can be named by an expert, but it cannot go on the map.",
+                    "Your sighting is saved on the phone first and sent when you are online.",
+                ),
             )
         }
+        StepIndicator(current = vm.step.ordinal, labels = LogStep.entries.map { it.label })
 
-        SourcePersonCard(
-            sourcePerson = vm.sourcePerson,
-            onSourcePersonChange = { vm.sourcePerson = it.take(FieldLimits.SOURCE_PERSON) },
-            consent = vm.consent,
-            onConsentChange = { vm.consent = it },
-        )
+        // The step's content scrolls; the button below it stays in reach.
+        Column(
+            verticalArrangement = Arrangement.spacedBy(NunuSpace.m),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+        ) {
+            when (vm.step) {
+                LogStep.PHOTOS -> PhotosStep(vm, onView = { viewing = it })
+                LogStep.WHERE -> WhereStep(vm)
+                LogStep.KNOWLEDGE -> KnowledgeStep(vm)
+                LogStep.SEND -> SendStep(vm, onView = { viewing = it })
+            }
+        }
 
-        ClaimSection(claim = vm.claim, onClaimChange = { vm.claim = it.take(FieldLimits.CLAIM) })
-
-        vm.error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
-        Callout(Icons.Filled.Info, null, "Saved on your phone first and uploaded automatically when you are online.",
-            NunuColors.InfoSoft, NunuColors.Info)
-        PrimaryButton(
-            if (vm.saving) "Saving…" else "Submit sighting (+10 pts)",
-            onClick = { vm.submit(onDone) },
-            enabled = !vm.saving,
-        )
+        // One main action per step. When it is disabled, the reason is written above it.
+        (vm.error ?: vm.blocked)?.let { Text(it, color = NunuColors.Warning, style = NunuType.small) }
+        if (vm.step == LogStep.SEND) {
+            PrimaryButton(
+                if (vm.saving) "Saving…" else "Send sighting",
+                onClick = { vm.send(onDone) }, enabled = !vm.saving && vm.blocked == null,
+            )
+        } else {
+            PrimaryButton("Continue", onClick = vm::next, enabled = vm.blocked == null)
+        }
     }
 }
 
-/** GPS point, an "Allow location" button when there is none, and the blur-location switch. */
+/** Step 1: the plant photo that was already taken, and the second photo of the surroundings. */
 @Composable
-private fun LocationCard(
-    geo: GeoPoint?,
-    blurLocation: Boolean,
-    onBlurChange: (Boolean) -> Unit,
-    onAllowLocation: () -> Unit,
-) {
+private fun PhotosStep(vm: LogSightingViewModel, onView: (Int) -> Unit) {
+    val context = LocalContext.current
+    var cameraError by remember { mutableStateOf<String?>(null) }
+    val camera = rememberCamera(onPhoto = vm::setContextPhoto, onError = { cameraError = it })
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) copyToCache(context, uri)?.let(vm::setContextPhoto)
+    }
+    // The surroundings photo comes from the same place as the plant photo: camera with camera, gallery with gallery.
+    val fromCamera = vm.draft.photoSource == PhotoSource.CAMERA
+    val addPhoto = {
+        cameraError = null
+        if (fromCamera) camera()
+        else gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.m)) {
+        LabelledPhoto("Plant photo", vm.draft.photo, onOpen = { onView(0) }, modifier = Modifier.weight(1f))
+        LabelledPhoto("Surroundings", vm.form.contextPhoto, onOpen = { onView(1) }, modifier = Modifier.weight(1f))
+    }
     SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Filled.LocationOn, null, tint = NunuColors.Primary)
-            Text(
-                geo?.let { "%.4f°, %.4f°".format(it.latitude, it.longitude) } ?: "No GPS location yet",
-                fontWeight = FontWeight.Medium,
+        Text("Now take a wider photo", style = NunuType.bodyStrong)
+        Text(
+            "Show where the plant is growing: the ground, nearby plants, anything around it. " +
+                "An expert uses this to tell a wild plant from a planted one.",
+            style = NunuType.small, color = NunuColors.TextSecondary,
+        )
+    }
+    cameraError?.let { Text(it, color = NunuColors.Danger, style = NunuType.small) }
+    SecondaryButton(
+        when {
+            vm.form.contextPhoto != null -> "Replace surroundings photo"
+            fromCamera -> "Take surroundings photo"
+            else -> "Choose surroundings photo"
+        },
+        onClick = addPhoto,
+    )
+}
+
+/** Step 2: the location captured with the photo, where the plant is growing, and the blur switch. */
+@Composable
+private fun WhereStep(vm: LogSightingViewModel) {
+    val fix = vm.draft.fix
+    val located = vm.draft.photoSource == PhotoSource.CAMERA && fix != null
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+            Icon(
+                if (located) Icons.Filled.LocationOn else Icons.Filled.LocationOff, null,
+                tint = if (located) NunuColors.Success else NunuColors.Warning,
             )
+            Column {
+                if (located && fix != null) {
+                    Text("Location captured with the photo", style = NunuType.bodyStrong)
+                    Text(
+                        fix.accuracyM?.let { "Accurate to ${it.toInt()} m" } ?: "Accuracy not reported",
+                        style = NunuType.small, color = NunuColors.TextSecondary,
+                    )
+                } else {
+                    Text("No location", style = NunuType.bodyStrong)
+                    Text(
+                        if (vm.draft.photoSource == PhotoSource.GALLERY)
+                            "A gallery photo has no trusted location, so this sighting cannot go on the map."
+                        else "Location was off when the photo was taken, so this sighting cannot go on the map.",
+                        style = NunuType.small, color = NunuColors.TextSecondary,
+                    )
+                }
+            }
         }
-        if (geo == null) {
-            SecondaryButton("Allow location", onClick = onAllowLocation)
+    }
+
+    Text("Where is it growing?", style = NunuType.bodyStrong)
+    // Two rows of two big choices, so each is an easy target one-handed.
+    Habitat.entries.chunked(2).forEach { pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+            pair.forEach { h ->
+                HabitatChoice(h, selected = vm.form.habitat == h.value, onClick = { vm.setHabitat(h.value) }, modifier = Modifier.weight(1f))
+            }
         }
+    }
+    if (vm.form.habitat == Habitat.GARDEN_POT.value) {
+        Callout(
+            Icons.Filled.Info, null,
+            "Planted herbs are not shown on the map. You can still send it so an expert can confirm the species.",
+            NunuColors.InfoSoft, NunuColors.Info,
+        )
+    }
+
+    SectionCard {
         // The whole row is the touch target (toggleable), so the switch itself has no click handler.
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-                .toggleable(value = blurLocation, role = Role.Switch, onValueChange = onBlurChange),
+            modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH)
+                .toggleable(value = vm.form.blur, role = Role.Switch, onValueChange = vm::setBlur),
         ) {
-            Text("Blur my exact location on the public map", modifier = Modifier.weight(1f), fontSize = 14.sp)
-            Switch(checked = blurLocation, onCheckedChange = null)
+            Text("Blur my exact location on the map", modifier = Modifier.weight(1f), style = NunuType.body)
+            Switch(checked = vm.form.blur, onCheckedChange = null)
         }
     }
+    OutlinedTextField(
+        vm.form.district, vm::setDistrict,
+        label = { Text("Village or district (optional)") },
+        singleLine = true, modifier = Modifier.fillMaxWidth(),
+    )
 }
 
-/** Who shared the knowledge, plus the consent checkbox (the whole row is tappable). */
+/** Step 3: optional community knowledge. A person is only named with their consent. */
 @Composable
-private fun SourcePersonCard(
-    sourcePerson: String,
-    onSourcePersonChange: (String) -> Unit,
-    consent: Boolean,
-    onConsentChange: (Boolean) -> Unit,
-) {
-    SectionCard {
-        Text("Who shared this knowledge?", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+private fun KnowledgeStep(vm: LogSightingViewModel) {
+    Text("Skip this step if you have nothing to add.", style = NunuType.small, color = NunuColors.TextSecondary)
+    // Suggesting a local name only makes sense for a plant that is already in the library.
+    if (vm.draft.plant != null) {
         OutlinedTextField(
-            sourcePerson, onSourcePersonChange,
-            placeholder = { Text("e.g. grandmother, Kg. Tikolod") },
+            vm.form.localName, vm::setLocalName,
+            label = { Text("Local name you know for it") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    SectionCard {
+        Text("Knowledge holder who shared it", style = NunuType.bodyStrong)
+        OutlinedTextField(
+            vm.form.sourcePerson, vm::setSourcePerson,
+            placeholder = { Text("Name of the person") },
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-                .toggleable(value = consent, role = Role.Checkbox, onValueChange = onConsentChange)
-                .padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(NunuSpace.m),
+            modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH)
+                .toggleable(value = vm.form.consent, role = Role.Checkbox, onValueChange = vm::setConsent),
         ) {
-            Checkbox(consent, onCheckedChange = null)
-            Text("They agreed to share it with credit", fontSize = 14.sp)
+            Checkbox(vm.form.consent, onCheckedChange = null)
+            Text("They agreed to be named and credited", style = NunuType.body)
+        }
+    }
+    OutlinedTextField(
+        vm.form.claim, vm::setClaim,
+        label = { Text("A traditional use you have heard") },
+        minLines = 2, modifier = Modifier.fillMaxWidth(),
+    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+        Pill("Unverified claim", NunuColors.WarningSoft, NunuColors.Warning)
+        Text("Never shown as advice. An expert only labels it.", style = NunuType.small, color = NunuColors.TextSecondary)
+    }
+}
+
+/** Step 4: everything about to be sent, each answer with a shortcut back to the step where it was given. */
+@Composable
+private fun SendStep(vm: LogSightingViewModel, onView: (Int) -> Unit) {
+    val draft = vm.draft
+    Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.m)) {
+        LabelledPhoto("Plant photo", draft.photo, onOpen = { onView(0) }, modifier = Modifier.weight(1f))
+        LabelledPhoto("Surroundings", vm.form.contextPhoto, onOpen = { onView(1) }, modifier = Modifier.weight(1f))
+    }
+    SectionCard {
+        SummaryRow(
+            "AI suggestion",
+            when {
+                draft.apiSpecies == null -> "None. An expert will name it."
+                else -> (draft.plant?.localName ?: draft.apiSpecies) + (draft.apiConfidence?.let { " · ${it.toInt()}%" } ?: "")
+            },
+        )
+        SummaryRow(
+            "Growing in", Habitat.entries.firstOrNull { it.value == vm.form.habitat }?.label ?: "Not chosen",
+            onEdit = { vm.goTo(LogStep.WHERE) },
+        )
+        SummaryRow(
+            "Location",
+            if (draft.photoSource == PhotoSource.CAMERA && draft.fix != null)
+                "Captured" + (draft.fix.accuracyM?.let { " · ${it.toInt()} m" } ?: "") + if (vm.form.blur) " · blurred on the map" else ""
+            else "None",
+        )
+        SummaryRow("Place", vm.form.district.ifBlank { "Not given" }, onEdit = { vm.goTo(LogStep.WHERE) })
+        if (draft.plant != null) {
+            SummaryRow("Local name", vm.form.localName.ifBlank { "Not given" }, onEdit = { vm.goTo(LogStep.KNOWLEDGE) })
+        }
+        if (vm.form.sourcePerson.isNotBlank()) {
+            SummaryRow("Knowledge holder", vm.form.sourcePerson, onEdit = { vm.goTo(LogStep.KNOWLEDGE) })
+        }
+        if (vm.form.claim.isNotBlank()) {
+            SummaryRow("Heard use", vm.form.claim, onEdit = { vm.goTo(LogStep.KNOWLEDGE) })
+        }
+    }
+    if (vm.canBeMapped) {
+        Callout(
+            Icons.Filled.Place, null,
+            "This sighting can go on the map if an expert confirms it is growing wild.",
+            NunuColors.SuccessSoft, NunuColors.Success,
+        )
+    } else {
+        Callout(
+            Icons.Filled.Info, null,
+            "This sighting will not go on the map, but an expert can still confirm the species.",
+            NunuColors.InfoSoft, NunuColors.Info,
+        )
+    }
+    Text(
+        "Saved on your phone first and sent automatically when you are online.",
+        style = NunuType.small, color = NunuColors.TextSecondary,
+    )
+}
+
+/** A square photo with a word under it; an empty slot shows the leaf placeholder and "Not added yet". */
+@Composable
+private fun LabelledPhoto(label: String, photo: File?, onOpen: () -> Unit, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(NunuSpace.xs)) {
+        PhotoThumb(photo, contentDescription = label, onOpen = onOpen, modifier = Modifier.fillMaxWidth())
+        Text(
+            if (photo == null) "$label: not added yet" else label,
+            style = NunuType.small, color = NunuColors.TextSecondary, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** One of the four big "Where is it growing?" choices: an icon and words, filled green when chosen. */
+@Composable
+private fun HabitatChoice(habitat: Habitat, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val icon: ImageVector = when (habitat) {
+        Habitat.FOREST -> Icons.Filled.Forest
+        Habitat.ROADSIDE_FIELD -> Icons.Filled.Grass
+        Habitat.RIVERBANK -> Icons.Filled.Water
+        Habitat.GARDEN_POT -> Icons.Filled.Yard
+    }
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = if (selected) NunuColors.Primary else NunuColors.Surface),
+        border = BorderStroke(1.dp, NunuColors.Primary),
+        modifier = modifier.clickable(role = Role.RadioButton, onClickLabel = habitat.label, onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(NunuSpace.s),
+            modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = NunuSpace.m, vertical = NunuSpace.s),
+        ) {
+            val tint = if (selected) NunuColors.Surface else NunuColors.Primary
+            Icon(icon, contentDescription = null, tint = tint)
+            Text(habitat.label, color = tint, style = NunuType.body)
         }
     }
 }
 
-/** Optional traditional-use claim. It is always stored as "unverified" and only experts can label it. */
+/** A label and its value on the Send step; with [onEdit], a pencil jumps back to the step that asked for it. */
 @Composable
-private fun ClaimSection(claim: String, onClaimChange: (String) -> Unit) {
-    OutlinedTextField(
-        claim, onClaimChange,
-        label = { Text("Traditional use you have heard (optional)") },
-        minLines = 2, modifier = Modifier.fillMaxWidth(),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Pill("Unverified claim", NunuColors.WarningSoft, NunuColors.Warning)
-        Text("Saved for expert review. Never shown as advice.", fontSize = 12.sp, color = NunuColors.TextSecondary)
+private fun SummaryRow(label: String, value: String, onEdit: (() -> Unit)? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().heightIn(min = if (onEdit != null) MIN_TOUCH else 0.dp)
+            .then(if (onEdit != null) Modifier.clickable(onClickLabel = "Change $label", onClick = onEdit) else Modifier),
+    ) {
+        Text(label, style = NunuType.small, color = NunuColors.TextSecondary, modifier = Modifier.weight(0.4f))
+        Text(value, style = NunuType.body, modifier = Modifier.weight(0.6f))
+        if (onEdit != null) Icon(Icons.Filled.Edit, contentDescription = null, tint = NunuColors.Info)
     }
 }

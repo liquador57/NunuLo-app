@@ -39,11 +39,13 @@ object FieldLimits {
 }
 
 /** The steps of uploading one queued sighting, in order (see SightingRepository.uploadOne). */
-enum class UploadStep { PHOTO, SIGHTING, NAME, CLAIM }
+enum class UploadStep { PHOTO, CONTEXT_PHOTO, SIGHTING, NAME, CLAIM }
 
 /** What is still to do for a queued sighting; finished steps are recorded on the row, so a retry never repeats one. */
 fun remainingUploadSteps(item: PendingSightingEntity): List<UploadStep> = buildList {
     if (item.uploadedPath == null) add(UploadStep.PHOTO)
+    // The surroundings photo (version 2.0.0). A sighting queued by an older app has none and skips this step.
+    if (item.contextPhotoPath != null && item.uploadedContextPath == null) add(UploadStep.CONTEXT_PHOTO)
     if (item.serverSightingId == null) add(UploadStep.SIGHTING)
     if (item.plantId != null && item.localName != null && !item.nameSaved) add(UploadStep.NAME)
     if (item.claimText != null && !item.claimSaved) add(UploadStep.CLAIM)

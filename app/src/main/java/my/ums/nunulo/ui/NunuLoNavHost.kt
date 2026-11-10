@@ -347,7 +347,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
                 ComingSoon("Log a sighting", "Identify a plant first.")
             } else {
                 val vm: LogSightingViewModel = viewModel {
-                    LogSightingViewModel(draft, container.sightingRepository, container.locationProvider)
+                    LogSightingViewModel(draft, container.sightingRepository)
                 }
                 LogSightingScreen(vm, onBack = { nav.popBackStack() }, onDone = {
                     container.sightingDraft = null

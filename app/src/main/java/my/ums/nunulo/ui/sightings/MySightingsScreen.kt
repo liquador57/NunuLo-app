@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import my.ums.nunulo.data.local.PendingSightingEntity
+import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.data.repository.MySighting
 import my.ums.nunulo.data.repository.SightingRepository
 import my.ums.nunulo.ui.components.Callout
@@ -81,9 +82,9 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
      * plain delete, because the sighting already earned +10 points: the server removes it and takes the points
      * back in one transaction. Points are never changed by the app itself, so a modified app cannot skip the penalty.
      */
-    fun withdraw(sightingId: Long) {
+    fun withdraw(sighting: SightingRow) {
         viewModelScope.launch {
-            repo.withdraw(sightingId)
+            repo.withdraw(sighting)
                 .onSuccess {
                     message = "Sighting withdrawn. 10 points were taken back."
                     load()
@@ -136,16 +137,16 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
         }
     }
 
-    /** Sends a new photo for a sighting the expert asked to retake; the server puts it back to pending. */
-    fun retake(sightingId: Long, photo: File) {
+    /** Sends two new photos for a sighting the expert asked to retake; the server puts it back to pending. */
+    fun retake(sighting: SightingRow, photo: File, contextPhoto: File) {
         viewModelScope.launch {
-            message = "Uploading new photo…"
-            repo.resubmit(sightingId, photo)
+            message = "Uploading new photos…"
+            repo.resubmit(sighting, photo, contextPhoto)
                 .onSuccess {
-                    message = "New photo sent for review."
+                    message = "New photos sent for review."
                     load()
                 }
-                .onFailure { message = "Could not upload the new photo. Try again when online." }
+                .onFailure { message = "Could not upload the new photos. Try again when online." }
         }
     }
 }
@@ -155,20 +156,39 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
 fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
     val pending by vm.pendingUploads.collectAsStateWithLifecycle()
     val queued by vm.queued.collectAsStateWithLifecycle()
-    // Which sighting the camera is retaking; read when the photo comes back.
-    var retakeId by remember { mutableStateOf<Long?>(null) }
+    // Which sighting the camera is retaking; read when the photos come back.
+    var retaking by remember { mutableStateOf<SightingRow?>(null) }
+    // A retake needs two photos. The plant photo is kept here while the camera opens again for the surroundings.
+    var retakePlantPhoto by remember { mutableStateOf<File?>(null) }
     // Non-null means the "Withdraw?" confirm dialog is open for that sighting.
-    var withdrawId by remember { mutableStateOf<Long?>(null) }
-    withdrawId?.let { id ->
+    var withdrawing by remember { mutableStateOf<SightingRow?>(null) }
+    withdrawing?.let { row ->
         WithdrawDialog(
-            onConfirm = { withdrawId = null; vm.withdraw(id) },
-            onDismiss = { withdrawId = null },
+            onConfirm = { withdrawing = null; vm.withdraw(row) },
+            onDismiss = { withdrawing = null },
         )
     }
-    val camera = rememberCamera(
-        onPhoto = { file -> retakeId?.let { vm.retake(it, file) } },
+    val contextCamera = rememberCamera(
+        onPhoto = { file ->
+            val row = retaking
+            val plantPhoto = retakePlantPhoto
+            if (row != null && plantPhoto != null) vm.retake(row, plantPhoto, file)
+            retaking = null
+            retakePlantPhoto = null
+        },
         onError = {},
     )
+    val camera = rememberCamera(onPhoto = { file -> retakePlantPhoto = file }, onError = {})
+    // Second step of a retake: once the plant photo is in, explain and open the camera for the surroundings.
+    retakePlantPhoto?.let {
+        AlertDialog(
+            onDismissRequest = { retaking = null; retakePlantPhoto = null },
+            title = { Text("Now the surroundings") },
+            text = { Text("Take a wider photo showing where the plant is growing.") },
+            confirmButton = { TextButton(onClick = { contextCamera() }) { Text("Open camera") } },
+            dismissButton = { TextButton(onClick = { retaking = null; retakePlantPhoto = null }) { Text("Cancel") } },
+        )
+    }
     LaunchedEffect(Unit) { vm.load() }
     // Refresh once queued uploads have gone through, so they move from stage 1 to stage 2.
     LaunchedEffect(pending) { if (pending == 0) vm.load() }
@@ -194,8 +214,8 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
         items(vm.items, key = { it.row.id }) { s ->
             MySightingCard(
                 s,
-                onRetake = { retakeId = s.row.id; camera() },
-                onWithdraw = { withdrawId = s.row.id },
+                onRetake = { retaking = s.row; camera() },
+                onWithdraw = { withdrawing = s.row },
             )
         }
     }

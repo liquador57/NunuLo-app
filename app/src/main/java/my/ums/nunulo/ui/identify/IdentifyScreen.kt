@@ -48,11 +48,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import my.ums.nunulo.data.local.PlantEntity
 import my.ums.nunulo.data.repository.Candidate
-import my.ums.nunulo.data.repository.GeoPoint
+import my.ums.nunulo.data.repository.LocationFix
+import my.ums.nunulo.data.repository.PhotoSource
 import my.ums.nunulo.data.repository.SightingDraft
 import my.ums.nunulo.ui.components.Callout
 import my.ums.nunulo.ui.components.IconCircle
 import my.ums.nunulo.ui.components.Pill
+import my.ums.nunulo.ui.components.PhotoThumb
+import my.ums.nunulo.ui.components.PhotoViewer
 import my.ums.nunulo.ui.components.PrimaryButton
 import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SecondaryButton
@@ -88,9 +91,10 @@ fun IdentifyScreen(
     var cameraError by remember { mutableStateOf<String?>(null) }
 
     // Activity-result launchers must be registered during composition; they are called later from button taps.
-    val openCamera = rememberCamera(onPhoto = vm::onPhotoReady, onError = { cameraError = it })
+    val remaining by vm.remaining.collectAsStateWithLifecycle()
+    val openCamera = rememberCamera(onPhoto = { vm.onPhotoReady(it, PhotoSource.CAMERA) }, onError = { cameraError = it })
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) copyToCache(context, uri)?.let(vm::onPhotoReady)
+        if (uri != null) copyToCache(context, uri)?.let { vm.onPhotoReady(it, PhotoSource.GALLERY) }
     }
     // Location is optional for identifying: whatever the user answers, we continue to the camera.
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -117,7 +121,7 @@ fun IdentifyScreen(
             GuestContent(onSignIn, onSearchLibrary)
         } else {
             when (val s = state) {
-                IdentifyState.Idle -> IdleContent(::startCamera, ::startGallery, cameraError)
+                IdentifyState.Idle -> IdleContent(::startCamera, ::startGallery, cameraError, remaining)
                 is IdentifyState.Working -> WorkingContent(s.message)
                 is IdentifyState.Failed -> FailedContent(s.message, onTryAgain = vm::reset, onSearchLibrary)
                 is IdentifyState.NotPlant -> NotPlantContent(s.photo, onTryAgain = vm::reset)
@@ -131,7 +135,7 @@ fun IdentifyScreen(
                     photo = s.photo,
                     onSaveWithoutId = { onLogSighting(s.toDraft()) },
                     onSearchLibrary = onSearchLibrary,
-                    onTryAgain = { vm.onPhotoReady(s.photo) },
+                    onTryAgain = { vm.onPhotoReady(s.photo, s.source) },
                 )
                 is IdentifyState.Result -> ResultContent(s.ui, vm, onOpenPlant, onSearchLibrary, onLogSighting)
             }
@@ -152,7 +156,7 @@ private fun GuestContent(onSignIn: () -> Unit, onSearchLibrary: () -> Unit) {
 }
 
 @Composable
-private fun IdleContent(onCamera: () -> Unit, onGallery: () -> Unit, error: String?) {
+private fun IdleContent(onCamera: () -> Unit, onGallery: () -> Unit, error: String?, remaining: Int?) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -175,9 +179,17 @@ private fun IdleContent(onCamera: () -> Unit, onGallery: () -> Unit, error: Stri
     error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
     PrimaryButton("Take a photo", onClick = onCamera)
     SecondaryButton("Choose from gallery", onClick = onGallery)
+    // Said before the picker opens, so nobody is surprised later that a gallery photo has no pin.
+    Callout(
+        Icons.Filled.Info, null,
+        "A gallery photo can be identified and sent to an expert, but it cannot go on the map, because the app " +
+            "cannot know where it was taken.",
+        NunuColors.InfoSoft, NunuColors.Info,
+    )
     Text(
-        "Identification needs internet. Offline, you can still save the sighting for an expert to name.",
-        color = NunuColors.TextSecondary, fontSize = 12.sp, textAlign = TextAlign.Center,
+        (remaining?.let { "$it identifications left today. " } ?: "") +
+            "Identification needs internet. Offline, you can still save the sighting for an expert to name.",
+        color = NunuColors.TextSecondary, fontSize = 13.sp, textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -274,7 +286,7 @@ private fun ResultContent(
         )
     }
     PhotoPreview(ui.photo)
-    LocationLine(ui.location)
+    LocationLine(ui.fix, ui.source)
 
     // The warning depends on Plant.id's best guess, not on whichever candidate the user has picked.
     val top = ui.outcome.candidates.first()
@@ -295,22 +307,24 @@ private fun ResultContent(
     SecondaryButton("Identify another plant", onClick = vm::reset)
 }
 
+/** The user's photo as a full-width square (cropped to fill); tapping it opens the whole photo. */
 @Composable
 private fun PhotoPreview(photo: File) {
-    AsyncImage(
-        model = photo,
-        contentDescription = "Your photo",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(16.dp)),
-    )
+    var viewing by remember { mutableStateOf(false) }
+    PhotoThumb(photo, contentDescription = "Your photo", onOpen = { viewing = true }, modifier = Modifier.fillMaxWidth())
+    if (viewing) PhotoViewer(listOf("Your photo" to photo), startIndex = 0, onClose = { viewing = false })
 }
 
 @Composable
-private fun LocationLine(location: GeoPoint?) {
+private fun LocationLine(fix: LocationFix?, source: PhotoSource) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Filled.LocationOn, null, tint = NunuColors.TextSecondary, modifier = Modifier.size(16.dp))
         Text(
-            location?.let { "%.4f°, %.4f°".format(it.latitude, it.longitude) } ?: "No GPS location",
+            when {
+                source == PhotoSource.GALLERY -> "Gallery photo: no location, cannot go on the map"
+                fix == null -> "No location captured: cannot go on the map"
+                else -> "Location captured with the photo" + (fix.accuracyM?.let { " · accurate to ${it.toInt()} m" } ?: "")
+            },
             color = NunuColors.TextSecondary, fontSize = 13.sp,
         )
     }

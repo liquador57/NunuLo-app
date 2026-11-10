@@ -102,7 +102,7 @@ private fun SightingDetailsCard(s: SightingRow) {
         val place = s.locationName?.let { " · $it" } ?: ""
         val blurNote = if (s.blurLocation) " · location will be blurred" else ""
         Text(
-            "%.4f°, %.4f°".format(s.latitude, s.longitude) + place + blurNote,
+            (if (s.latitude != null && s.longitude != null) "%.4f°, %.4f°".format(s.latitude, s.longitude) else "No location") + place + blurNote,
             color = NunuColors.TextSecondary, fontSize = 13.sp,
         )
         Text("Submitted ${s.createdAt.take(10)}", color = NunuColors.TextSecondary, fontSize = 13.sp)

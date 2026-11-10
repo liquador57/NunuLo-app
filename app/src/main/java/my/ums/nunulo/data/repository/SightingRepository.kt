@@ -47,13 +47,17 @@ const val PHOTO_BUCKET = "sighting-photos"
 private val uploadLock = Mutex()
 private const val TAG = "NunuLo"
 
-/** What the user filled in on the "Log a sighting" screen. */
+/** A photo on its way to becoming a sighting: how it was taken, where, and what the AI made of it. */
 data class SightingDraft(
     val photo: File,
-    val location: GeoPoint?,
+    /** The GPS fix read when a camera photo was taken; always null for a gallery photo. */
+    val fix: LocationFix?,
     val plant: PlantEntity?,
     val apiSpecies: String?,
     val apiConfidence: Double?,
+    val photoSource: PhotoSource = PhotoSource.CAMERA,
+    /** When the photo was taken or chosen (milliseconds since 1970). */
+    val capturedAt: Long = System.currentTimeMillis(),
 )
 
 /** One row of "My sightings": the server row plus the matching library plant and the latest expert feedback. */
@@ -96,7 +100,10 @@ class SightingRepository(
     /** Saves a new sighting in the local queue and schedules the upload. Works with no internet. */
     suspend fun queue(
         draft: SightingDraft,
-        location: GeoPoint,
+        /** The wider photo of where the plant is growing. */
+        contextPhoto: File?,
+        /** The user's answer to "Where is it growing?". */
+        habitat: String?,
         blurLocation: Boolean,
         localName: String?,
         district: String?,
@@ -108,11 +115,17 @@ class SightingRepository(
         val dir = File(context.filesDir, "pending").apply { mkdirs() }
         val kept = File(dir, draft.photo.name)
         if (!kept.exists()) draft.photo.copyTo(kept)
+        val keptContext = contextPhoto?.let { source ->
+            File(dir, "context_" + source.name).also { if (!it.exists()) source.copyTo(it) }
+        }
+        // Only a camera photo with a GPS fix keeps a location (see CaptureRules.kt); otherwise nothing is stored.
+        val locationSource = locationSourceOf(draft.photoSource, draft.fix)
+        val located = locationSource == LOCATION_GPS_AT_CAPTURE
         dao.insert(
             PendingSightingEntity(
                 photoPath = kept.path,
-                latitude = location.latitude,
-                longitude = location.longitude,
+                latitude = if (located) draft.fix!!.latitude else 0.0,
+                longitude = if (located) draft.fix!!.longitude else 0.0,
                 blurLocation = blurLocation,
                 plantId = draft.plant?.id,
                 apiSpecies = draft.apiSpecies,
@@ -125,6 +138,13 @@ class SightingRepository(
                 createdAt = System.currentTimeMillis(),
                 // Remembered so a sighting queued by one account is never uploaded under another.
                 ownerId = supabase.auth.currentUserOrNull()?.id,
+                contextPhotoPath = keptContext?.path,
+                photoSource = draft.photoSource.value,
+                locationSource = locationSource,
+                gpsAccuracyM = if (located) draft.fix!!.accuracyM else null,
+                isMockLocation = located && draft.fix!!.isMock,
+                capturedAt = draft.capturedAt,
+                habitat = habitat,
             )
         )
         SightingUploadWorker.enqueue(context)
@@ -151,7 +171,7 @@ class SightingRepository(
     }
 
     /**
-     * Uploads one queued sighting step by step (photo, sighting, local name, claim). Each finished step is saved on
+     * Uploads one queued sighting step by step (plant photo, surroundings photo, sighting, local name, claim). Each finished step is saved on
      * the queued row straight away, so if a later step fails the retry carries on instead of inserting a duplicate.
      *
      * Example: the photo and sighting are uploaded, then the signal drops before the claim. The row now holds
@@ -169,17 +189,32 @@ class SightingRepository(
                     supabase.storage.from(PHOTO_BUCKET).upload(path, ImageEncoder.jpeg(photo)) { upsert = true }
                     current.copy(uploadedPath = path)
                 }
+                UploadStep.CONTEXT_PHOTO -> {
+                    // Same idea as the plant photo: a fixed name plus upsert, so a retry overwrites.
+                    val path = "$uid/sighting_${item.createdAt}_context.jpg"
+                    supabase.storage.from(PHOTO_BUCKET).upload(path, ImageEncoder.jpeg(File(current.contextPhotoPath!!))) { upsert = true }
+                    current.copy(uploadedContextPath = path)
+                }
                 UploadStep.SIGHTING -> {
+                    // No location is sent unless it was captured with the photo; the server checks this again.
+                    val located = current.locationSource == LOCATION_GPS_AT_CAPTURE
                     val sighting = supabase.from("sightings").insert(
                         NewSighting(
                             plantId = current.plantId,
-                            latitude = current.latitude,
-                            longitude = current.longitude,
+                            latitude = if (located) current.latitude else null,
+                            longitude = if (located) current.longitude else null,
                             locationName = current.district,
                             blurLocation = current.blurLocation,
                             imagePath = current.uploadedPath!!,
                             apiSpecies = current.apiSpecies,
                             apiConfidence = current.apiConfidence,
+                            photoSource = current.photoSource,
+                            locationSource = current.locationSource,
+                            gpsAccuracyM = current.gpsAccuracyM,
+                            capturedAt = current.capturedAt?.let { java.time.Instant.ofEpochMilli(it).toString() },
+                            isMockLocation = if (current.photoSource == null) null else current.isMockLocation,
+                            habitat = current.habitat,
+                            contextImagePath = current.uploadedContextPath,
                         )
                     ) { select() }.decodeSingle<SightingRow>()
                     current.copy(serverSightingId = sighting.id)
@@ -208,6 +243,7 @@ class SightingRepository(
         }
         dao.delete(current)
         photo.delete()
+        current.contextPhotoPath?.let { File(it).delete() }
     }
 
     private val cacheFile get() = File(context.filesDir, "my_sightings.json")
@@ -255,31 +291,39 @@ class SightingRepository(
         cacheFile.delete()
     }
 
-    /** After a retake request: upload the new photo, put the sighting back in the queue, delete the old photo. */
-    suspend fun resubmit(sightingId: Long, photo: File): Result<Unit> = runCatching {
+    /**
+     * After a retake request: upload both new photos, put the sighting back in the queue, delete the old photos.
+     * [old] is the sighting as it is now, which is where the old photo paths come from.
+     */
+    suspend fun resubmit(old: SightingRow, photo: File, contextPhoto: File): Result<Unit> = runCatching {
         supabase.auth.awaitInitialization()
         val uid = supabase.auth.currentUserOrNull()?.id ?: error("Not signed in")
-        val path = "$uid/sighting_${sightingId}_retake_${System.currentTimeMillis()}.jpg"
+        val stamp = System.currentTimeMillis()
+        val path = "$uid/sighting_${old.id}_retake_$stamp.jpg"
+        val contextPath = "$uid/sighting_${old.id}_retake_${stamp}_context.jpg"
         val bytes = withContext(Dispatchers.Default) { ImageEncoder.jpeg(photo) }
+        val contextBytes = withContext(Dispatchers.Default) { ImageEncoder.jpeg(contextPhoto) }
         supabase.storage.from(PHOTO_BUCKET).upload(path, bytes) { upsert = true }
-        // The database function swaps in the new photo path and returns the old one.
-        val oldPath = supabase.postgrest.rpc("resubmit_sighting", buildJsonObject {
-            put("p_sighting_id", sightingId)
+        supabase.storage.from(PHOTO_BUCKET).upload(contextPath, contextBytes) { upsert = true }
+        // The database function swaps in the new photo paths and puts the sighting back to "pending".
+        supabase.postgrest.rpc("resubmit_sighting_photos", buildJsonObject {
+            put("p_sighting_id", old.id)
             put("p_image_path", path)
-        }).decodeAs<JsonElement>().jsonPrimitive.content
-        // The replaced photo is no longer needed; a failure here does not undo the resubmission.
-        runCatching { supabase.storage.from(PHOTO_BUCKET).delete(oldPath) }
-            .onFailure { Log.w(TAG, "Could not delete old photo", it) }
+            put("p_context_image_path", contextPath)
+        })
+        // The replaced photos are no longer needed; a failure here does not undo the resubmission.
+        runCatching { supabase.storage.from(PHOTO_BUCKET).delete(listOfNotNull(old.imagePath, old.contextImagePath)) }
+            .onFailure { Log.w(TAG, "Could not delete old photos", it) }
         Unit
     }.onFailure { Log.e(TAG, "Retake upload failed", it) }
 
     /** Withdraws an uploaded sighting that is still pending: the server takes back its +10 points. */
-    suspend fun withdraw(sightingId: Long): Result<Unit> = runCatching {
-        // The database function returns the photo path so the app can remove the photo from Storage.
-        val path = supabase.postgrest.rpc("withdraw_sighting", buildJsonObject { put("p_id", sightingId) })
+    suspend fun withdraw(sighting: SightingRow): Result<Unit> = runCatching {
+        // The database function returns the plant photo's path; the surroundings photo's path is on the row.
+        val path = supabase.postgrest.rpc("withdraw_sighting", buildJsonObject { put("p_id", sighting.id) })
             .decodeAs<JsonElement>().jsonPrimitive.content
-        runCatching { supabase.storage.from(PHOTO_BUCKET).delete(path) }
-            .onFailure { Log.w(TAG, "Could not delete withdrawn photo", it) }
+        runCatching { supabase.storage.from(PHOTO_BUCKET).delete(listOfNotNull(path, sighting.contextImagePath)) }
+            .onFailure { Log.w(TAG, "Could not delete withdrawn photos", it) }
         clearCache()
     }
 
@@ -293,7 +337,10 @@ class SightingRepository(
             val item = dao.byId(localId) ?: return@withLock false
             if (!canDiscard(item)) return@withLock false
             dao.delete(item)
-            withContext(Dispatchers.IO) { File(item.photoPath).delete() }
+            withContext(Dispatchers.IO) {
+                File(item.photoPath).delete()
+                item.contextPhotoPath?.let { File(it).delete() }
+            }
             true
         }
     }
