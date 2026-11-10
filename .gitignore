@@ -17,3 +17,6 @@ keystore.properties
 
 # Firebase config (push notifications) stays out of Git
 app/google-services.json
+
+# Plan workspace (scratch)
+.superpowers/
