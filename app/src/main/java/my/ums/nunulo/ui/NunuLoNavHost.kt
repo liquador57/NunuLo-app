@@ -10,10 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -53,6 +57,8 @@ import my.ums.nunulo.ui.expert.ExpertQueueScreen
 import my.ums.nunulo.ui.expert.ExpertQueueViewModel
 import my.ums.nunulo.ui.expert.ExpertReviewScreen
 import my.ums.nunulo.ui.expert.ExpertReviewViewModel
+import my.ums.nunulo.ui.home.HomeActions
+import my.ums.nunulo.ui.home.HomeData
 import my.ums.nunulo.ui.home.HomeScreen
 import my.ums.nunulo.ui.identify.IdentifyScreen
 import my.ums.nunulo.ui.identify.IdentifyViewModel
@@ -112,16 +118,16 @@ private const val BADGE_REFRESH_INTERVAL_MS = 60_000L
 /** Android 13 (API 33) is the first version that needs runtime permission to show notifications. */
 private const val NOTIFICATION_PERMISSION_SDK = 33
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
-
-/** The five bottom-bar tabs, in display order. */
-private val tabs = listOf(
-    Tab(Routes.HOME, "Home", Icons.Filled.Home),
-    Tab(Routes.LIBRARY, "Library", Icons.AutoMirrored.Filled.MenuBook),
-    Tab(Routes.IDENTIFY, "Scan", Icons.Filled.PhotoCamera),
-    Tab(Routes.MAP, "Map", Icons.Filled.Map),
-    Tab(Routes.ME, "Me", Icons.Filled.Person),
-)
+/** The icon drawn above each tab word. Which tabs a role gets is decided in NavRules.kt ([tabSpecsFor]). */
+private fun tabIcon(label: String): ImageVector = when (label) {
+    "Home" -> Icons.Filled.Home
+    "Library" -> Icons.AutoMirrored.Filled.MenuBook
+    "Scan" -> Icons.Filled.PhotoCamera
+    "Review" -> Icons.Filled.FactCheck
+    "Manage" -> Icons.Filled.Settings
+    "Map" -> Icons.Filled.Map
+    else -> Icons.Filled.Person
+}
 
 /**
  * Root of the UI: creates the app-wide [AppViewModel], starts the app-wide side effects, and shows the
@@ -134,6 +140,7 @@ fun NunuLoNavHost() {
         AppViewModel(
             container.authRepository, container.libraryRepository, container.workspaceRepository,
             container.notificationRepository, container.reviewRepository, container.pushRegistrar,
+            container.sightingRepository, container.adminRepository,
         )
     }
 
@@ -145,12 +152,18 @@ fun NunuLoNavHost() {
 
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    // The tabs depend on who is signed in: experts get Review, admins get Manage, everyone else gets Scan.
+    val session by appVm.session.collectAsStateWithLifecycle()
+    val waiting by appVm.waiting.collectAsStateWithLifecycle()
+    val tabs = tabSpecsFor(session.profile?.role.takeIf { session.signedIn })
     val showTabs = tabs.any { it.route == currentRoute }
 
     Scaffold(
         containerColor = NunuColors.Page,
         bottomBar = {
-            if (showTabs) BottomTabBar(currentRoute, onSelect = { route -> nav.navigateTab(route) })
+            if (showTabs) {
+                BottomTabBar(tabs, currentRoute, reviewBadge = waiting ?: 0, onSelect = { route -> nav.navigateTab(route) })
+            }
         },
     ) { padding ->
         NunuLoGraph(nav, container, appVm, Modifier.padding(padding))
@@ -211,14 +224,19 @@ private fun ExternalLinkEffects(container: AppContainer, nav: NavHostController)
     }
 }
 
+/** The bottom bar. The Review tab carries [reviewBadge], the number of sightings waiting for the expert. */
 @Composable
-private fun BottomTabBar(currentRoute: String?, onSelect: (String) -> Unit) {
+private fun BottomTabBar(tabs: List<TabSpec>, currentRoute: String?, reviewBadge: Int, onSelect: (String) -> Unit) {
     NavigationBar(containerColor = NunuColors.Surface) {
         tabs.forEach { tab ->
             NavigationBarItem(
                 selected = currentRoute == tab.route,
                 onClick = { onSelect(tab.route) },
-                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                icon = {
+                    BadgedBox(badge = {
+                        if (tab.label == "Review" && reviewBadge > 0) Badge { Text(reviewBadge.toString()) }
+                    }) { Icon(tabIcon(tab.label), contentDescription = tab.label) }
+                },
                 label = { Text(tab.label) },
             )
         }
@@ -237,6 +255,12 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
     val plantCount by appVm.plantCount.collectAsStateWithLifecycle()
     val syncing by appVm.syncing.collectAsStateWithLifecycle()
     val syncError by appVm.syncError.collectAsStateWithLifecycle()
+    val sightingSummary by appVm.sightingSummary.collectAsStateWithLifecycle()
+    val namesWaiting by appVm.namesWaiting.collectAsStateWithLifecycle()
+    val claimsWaiting by appVm.claimsWaiting.collectAsStateWithLifecycle()
+    val plantsAwaitingReview by appVm.plantsAwaitingReview.collectAsStateWithLifecycle()
+    val pendingApplications by appVm.pendingApplications.collectAsStateWithLifecycle()
+    val credits by appVm.credits.collectAsStateWithLifecycle()
 
     NavHost(
         navController = nav,
@@ -255,16 +279,27 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             SignInScreen(vm, onSignedIn = { nav.popBackStack() }, onBack = { nav.popBackStack() })
         }
         composable(Routes.HOME) {
+            // Scan is a tab for citizens and guests, and an ordinary screen for experts and admins.
+            val scanIsTab = session.profile?.role.let { !session.signedIn || (it != "expert" && it != "admin") }
             HomeScreen(
-                session = session, plantCount = plantCount, syncError = syncError,
-                onScan = { nav.navigateTab(Routes.IDENTIFY) },
-                onLibrary = { nav.navigateTab(Routes.LIBRARY) },
-                onMap = { nav.navigateTab(Routes.MAP) },
-                onSaved = { nav.navigate(Routes.SAVED) },
-                onSignIn = { nav.navigate(Routes.SIGN_IN) },
-                unread = unread, waiting = waiting,
-                onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
-                onReviewQueue = { nav.navigate(Routes.EXPERT) },
+                HomeData(
+                    session = session, plantCount = plantCount, syncError = syncError, unread = unread,
+                    summary = sightingSummary, waiting = waiting,
+                    namesWaiting = namesWaiting, claimsWaiting = claimsWaiting,
+                    plantsAwaitingReview = plantsAwaitingReview,
+                    pendingApplications = pendingApplications, credits = credits,
+                ),
+                HomeActions(
+                    onScan = { if (scanIsTab) nav.navigateTab(Routes.IDENTIFY) else nav.navigate(Routes.IDENTIFY) },
+                    onLibrary = { nav.navigateTab(Routes.LIBRARY) },
+                    onMap = { nav.navigateTab(Routes.MAP) },
+                    onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                    onNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                    onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
+                    onReviewQueue = { nav.navigate(Routes.EXPERT) },
+                    onCuration = { nav.navigate(Routes.ADMIN) },
+                    onManage = { nav.navigate(Routes.ADMIN) },
+                ),
             )
         }
         composable(Routes.LIBRARY) {
@@ -402,8 +437,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
                         onResult(ok)
                     }
                 },
-                onExpertQueue = { nav.navigate(Routes.EXPERT) },
-                onAdmin = { nav.navigate(Routes.ADMIN) },
+                onCuration = { nav.navigate(Routes.ADMIN) },
             )
         }
     }

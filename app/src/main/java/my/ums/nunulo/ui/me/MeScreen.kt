@@ -1,15 +1,28 @@
 package my.ums.nunulo.ui.me
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,23 +37,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import my.ums.nunulo.BuildConfig
 import my.ums.nunulo.data.remote.ProfileDto
 import my.ums.nunulo.ui.SessionUi
-import my.ums.nunulo.ui.components.Callout
-import my.ums.nunulo.ui.components.LabelValue
+import my.ums.nunulo.ui.components.ConfirmDialog
+import my.ums.nunulo.ui.components.MenuGroup
+import my.ums.nunulo.ui.components.MenuRow
 import my.ums.nunulo.ui.components.PrimaryButton
 import my.ums.nunulo.ui.components.ScreenHeader
-import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.theme.NunuColors
+import my.ums.nunulo.ui.theme.NunuSpace
+import my.ums.nunulo.ui.theme.NunuType
 
-// "Me" tab: the user's profile, links to their own areas (sightings, saved, badges, notifications), role-based
-// links for experts/admins, offline-library sync and account deletion. It has no ViewModel of its own: the nav host
-// passes in the session and callbacks from AppViewModel, and this screen only keeps dialog state.
+// "Me" tab: the user's profile and three groups of labelled rows (My activity, Account, About), so every
+// feature is found by reading, not by remembering (Nielsen heuristic 6). It has no ViewModel of its own: the nav
+// host passes in the session and callbacks from AppViewModel, and this screen only keeps dialog state.
 
 /**
  * Shows one of three versions: full profile (signed in and profile loaded), a short offline version (signed in
@@ -48,6 +61,8 @@ import my.ums.nunulo.ui.theme.NunuColors
  *
  * Dialog state is kept here with `remember` and passed down to stateless dialogs ("state hoisting"), so the
  * dialogs are simple to read and the state survives while the screen is shown.
+ *
+ * [onApplyExpert] is null for experts and admins, who have no use for the application row.
  */
 @Composable
 fun MeScreen(
@@ -65,8 +80,8 @@ fun MeScreen(
     onNotifications: () -> Unit,
     unread: Int = 0,
     onDeleteAccount: (onResult: (Boolean) -> Unit) -> Unit,
-    onExpertQueue: () -> Unit,
-    onAdmin: () -> Unit,
+    onCuration: () -> Unit,
+    onApplyExpert: (() -> Unit)? = null,
 ) {
     // Points change when an expert reviews a sighting, so reload on every visit (key Unit = once per visit).
     LaunchedEffect(Unit) { onRefreshProfile() }
@@ -89,8 +104,12 @@ fun MeScreen(
     }
 
     if (confirmDelete) {
-        DeleteAccountDialog(
-            deleting = deleting,
+        ConfirmDialog(
+            title = "Delete your account?",
+            lossText = "This permanently deletes your account, photos, sightings, local names, claims, points " +
+                "and badges. It cannot be undone.",
+            confirmLabel = "Delete everything",
+            busy = deleting,
             onConfirm = {
                 deleting = true
                 onDeleteAccount { ok ->
@@ -104,7 +123,7 @@ fun MeScreen(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(NunuSpace.m),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
     ) {
         ScreenHeader("Me")
@@ -115,65 +134,86 @@ fun MeScreen(
                 renameError = null
                 renaming = true
             })
-            PrimaryButton("My sightings", onClick = onMySightings)
-            SecondaryButton("Saved plants and notes", onClick = onSaved)
-            SecondaryButton("Badges and leaderboard", onClick = onProgress)
-            SecondaryButton(if (unread > 0) "Notifications ($unread new)" else "Notifications", onClick = onNotifications)
-            RoleLinks(profile.role, onExpertQueue, onAdmin)
-            SecondaryButton("Sign out", onClick = onSignOut)
-            TextButton(onClick = { confirmDelete = true }) { Text("Delete my account and data", color = NunuColors.Danger) }
-            deleteError?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
+            MenuGroup("My activity") {
+                MenuRow(Icons.Filled.Eco, "My sightings", onClick = onMySightings)
+                MenuRow(Icons.Filled.Bookmark, "Saved plants and notes", onClick = onSaved)
+                MenuRow(Icons.Filled.EmojiEvents, "Badges and leaderboard", onClick = onProgress)
+                MenuRow(
+                    Icons.Filled.Notifications, "Notifications",
+                    badge = if (unread > 0) "$unread new" else null, onClick = onNotifications,
+                )
+                // Experts have no Manage tab, so their way into library curation lives here.
+                if (profile.role == "expert") {
+                    MenuRow(Icons.AutoMirrored.Filled.MenuBook, "Library curation", "Edit and sign off plant entries", onClick = onCuration)
+                }
+            }
+            MenuGroup("Account") {
+                if (onApplyExpert != null) {
+                    MenuRow(Icons.Filled.WorkspacePremium, "Apply to review as an expert", onClick = onApplyExpert)
+                }
+                MenuRow(Icons.AutoMirrored.Filled.Logout, "Sign out", showChevron = false, onClick = onSignOut)
+                MenuRow(
+                    Icons.Filled.Delete, "Delete my account and data",
+                    tint = NunuColors.Danger, showChevron = false, onClick = { confirmDelete = true },
+                )
+            }
+            deleteError?.let { Text(it, color = NunuColors.Danger, style = NunuType.small) }
         } else if (session.signedIn) {
             // Signed in, but the profile could not be loaded (offline after a fresh start).
-            Text("You are signed in. Your profile and points load when you are back online.", color = NunuColors.TextSecondary)
-            PrimaryButton("My sightings", onClick = onMySightings)
-            SecondaryButton("Sign out", onClick = onSignOut)
+            Text(
+                "You are signed in. Your profile and points load when you are back online.",
+                color = NunuColors.TextSecondary, style = NunuType.body,
+            )
+            MenuGroup("My activity") {
+                MenuRow(Icons.Filled.Eco, "My sightings", onClick = onMySightings)
+            }
+            MenuGroup("Account") {
+                MenuRow(Icons.AutoMirrored.Filled.Logout, "Sign out", showChevron = false, onClick = onSignOut)
+            }
         } else {
-            Text("You are browsing as a guest.", color = NunuColors.TextSecondary)
+            Text("You are browsing as a guest.", color = NunuColors.TextSecondary, style = NunuType.body)
             PrimaryButton("Sign in or create an account", onClick = onSignIn)
         }
 
-        SectionCard {
-            Text("Offline library", fontWeight = FontWeight.SemiBold)
-            Text("$plantCount plants saved on this phone.", fontSize = 14.sp)
-            SecondaryButton(if (syncing) "Syncing…" else "Sync library now", onClick = onSync, enabled = !syncing)
+        MenuGroup("About") {
+            MenuRow(
+                Icons.Filled.CloudDownload, "Offline library · $plantCount plants",
+                subtitle = if (syncing) "Syncing…" else "Tap to sync now",
+                showChevron = false, onClick = { if (!syncing) onSync() },
+            )
+            MenuRow(
+                Icons.Filled.Info, "Not medical advice",
+                subtitle = "NunuLo shows what published research says. Always consult a qualified practitioner.",
+                showChevron = false, onClick = {},
+            )
         }
-        Callout(
-            Icons.Filled.Info, "Not medical advice",
-            "NunuLo shows what published research says. Always consult a qualified practitioner.",
-            NunuColors.InfoSoft, NunuColors.Info,
+        Text(
+            "NunuLo ${BuildConfig.VERSION_NAME} · Universiti Malaysia Sabah FYP",
+            color = NunuColors.TextSecondary, style = NunuType.small,
         )
-        Text("NunuLo ${BuildConfig.VERSION_NAME} · Universiti Malaysia Sabah FYP", color = NunuColors.TextSecondary, fontSize = 12.sp)
     }
 }
 
+/** The user's initials in a circle, their name, role and points, and a pencil to edit the name. */
 @Composable
 private fun ProfileCard(profile: ProfileDto, onEditName: () -> Unit) {
     SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(profile.displayName, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NunuSpace.m)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(48.dp).background(NunuColors.PrimarySoft, CircleShape),
+            ) { Text(initialsOf(profile.displayName), color = NunuColors.Primary, style = NunuType.bodyStrong) }
+            Column(Modifier.weight(1f)) {
+                Text(profile.displayName, style = NunuType.heading)
+                Text(
+                    "${profile.role.replaceFirstChar { it.uppercase() }} · ${profile.reputationPoints} points",
+                    style = NunuType.small, color = NunuColors.TextSecondary,
+                )
+            }
             IconButton(onClick = onEditName) {
                 Icon(Icons.Filled.Edit, contentDescription = "Edit name")
             }
         }
-        LabelValue("Role", profile.role.replaceFirstChar { it.uppercase() })
-        LabelValue("Points", profile.reputationPoints.toString())
-    }
-}
-
-/**
- * Extra links by role. Hiding a button is only a convenience; the real protection is the role checks on the
- * Supabase side (row-level security policies), which refuse expert/admin actions from normal users.
- */
-@Composable
-private fun RoleLinks(role: String, onExpertQueue: () -> Unit, onAdmin: () -> Unit) {
-    if (role == "expert" || role == "admin") {
-        SecondaryButton("Expert review queue", onClick = onExpertQueue)
-    }
-    if (role == "admin") {
-        SecondaryButton("Admin: library and roles", onClick = onAdmin)
-    } else if (role == "expert") {
-        SecondaryButton("Library: add plants and sources", onClick = onAdmin)
     }
 }
 
@@ -194,31 +234,10 @@ private fun RenameDialog(
                     name, onNameChange, singleLine = true,
                     label = { Text("Display name") }, isError = error != null,
                 )
-                error?.let { Text(it, color = NunuColors.Danger, fontSize = 13.sp) }
+                error?.let { Text(it, color = NunuColors.Danger, style = NunuType.small) }
             }
         },
         confirmButton = { TextButton(onClick = onSave) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-/** Confirmation before deleting the account. While [deleting], the dialog cannot be dismissed or pressed again. */
-@Composable
-private fun DeleteAccountDialog(deleting: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = { if (!deleting) onDismiss() },
-        title = { Text("Delete your account?") },
-        text = {
-            Text(
-                "This permanently deletes your account, photos, sightings, local names, claims, points and badges. " +
-                    "It cannot be undone.",
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = !deleting, onClick = onConfirm) {
-                Text(if (deleting) "Deleting…" else "Delete everything", color = NunuColors.Danger)
-            }
-        },
-        dismissButton = { TextButton(enabled = !deleting, onClick = onDismiss) { Text("Cancel") } },
     )
 }

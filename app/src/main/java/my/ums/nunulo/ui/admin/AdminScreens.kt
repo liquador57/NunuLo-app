@@ -172,7 +172,7 @@ class AdminViewModel(
 }
 
 /** The Plant.id balance as one line, e.g. "120 credits left of 200 · 80 used". */
-private fun describeUsage(u: PlantIdUsage): String = when {
+internal fun describeUsage(u: PlantIdUsage): String = when {
     !u.configured -> "No Plant.id key set; identification runs in demo mode."
     u.remaining == null -> "Plant.id key is set, but it did not report a balance."
     else -> {

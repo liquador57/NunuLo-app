@@ -13,7 +13,10 @@ import my.ums.nunulo.data.remote.ProfileDto
 import my.ums.nunulo.data.repository.AuthRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.NotificationRepository
+import my.ums.nunulo.data.repository.AdminRepository
 import my.ums.nunulo.data.repository.ReviewRepository
+import my.ums.nunulo.data.repository.SightingRepository
+import my.ums.nunulo.ui.admin.describeUsage
 import my.ums.nunulo.data.repository.WorkspaceRepository
 import my.ums.nunulo.data.repository.retrying
 import my.ums.nunulo.push.PushRegistrar
@@ -53,6 +56,8 @@ class AppViewModel(
     private val notifications: NotificationRepository,
     private val reviews: ReviewRepository,
     private val push: PushRegistrar,
+    private val sightings: SightingRepository,
+    private val admin: AdminRepository,
 ) : ViewModel() {
 
     // --- Session ---
@@ -69,6 +74,32 @@ class AppViewModel(
     private val _waiting = MutableStateFlow<Int?>(null)
     /** Sightings waiting for review (experts and admins only; null for everyone else). */
     val waiting: StateFlow<Int?> = _waiting.asStateFlow()
+
+    // --- Home numbers by role (see ui/home/HomeScreen.kt) ---
+
+    private val _sightingSummary = MutableStateFlow<SightingSummary?>(null)
+    /** Citizen Home: the user's sightings by status; null when signed out or not loaded yet. */
+    val sightingSummary: StateFlow<SightingSummary?> = _sightingSummary.asStateFlow()
+
+    private val _namesWaiting = MutableStateFlow(0)
+    /** Expert Home: local names waiting for a decision. */
+    val namesWaiting: StateFlow<Int> = _namesWaiting.asStateFlow()
+
+    private val _claimsWaiting = MutableStateFlow(0)
+    /** Expert Home: traditional-use claims waiting for a label. */
+    val claimsWaiting: StateFlow<Int> = _claimsWaiting.asStateFlow()
+
+    private val _plantsAwaitingReview = MutableStateFlow(0)
+    /** Expert Home: library entries with no expert sign-off yet. */
+    val plantsAwaitingReview: StateFlow<Int> = _plantsAwaitingReview.asStateFlow()
+
+    private val _pendingApplications = MutableStateFlow(0)
+    /** Admin Home: expert applications waiting for a decision. */
+    val pendingApplications: StateFlow<Int> = _pendingApplications.asStateFlow()
+
+    private val _credits = MutableStateFlow<String?>(null)
+    /** Admin Home: the Plant.id balance as one line; null until it has loaded. */
+    val credits: StateFlow<String?> = _credits.asStateFlow()
 
     // --- Offline library ---
 
@@ -129,12 +160,32 @@ class AppViewModel(
             if (!s.signedIn) {
                 _unread.value = 0
                 _waiting.value = null
+                _sightingSummary.value = null
                 return@launch
             }
             notifications.unreadCount().onSuccess { _unread.value = it }
             val role = s.profile?.role
             val canReview = role == "expert" || role == "admin"
             _waiting.value = if (canReview) reviews.pendingSightings().getOrNull()?.size else null
+            refreshHomeNumbers(role)
+        }
+    }
+
+    /** Loads only the numbers the signed-in [role]'s Home shows, so no role pays for another's requests. */
+    private suspend fun refreshHomeNumbers(role: String?) {
+        when (role) {
+            "expert" -> {
+                reviews.pendingNames().onSuccess { _namesWaiting.value = it.size }
+                reviews.unlabelledClaims().onSuccess { _claimsWaiting.value = it.size }
+            }
+            "admin" -> admin.plantIdUsage()
+                .onSuccess { _credits.value = describeUsage(it) }
+                .onFailure { _credits.value = "Could not check Plant.id credits." }
+            else -> {
+                // Offline, fall back to the list saved on the phone so Home still shows the numbers.
+                val mine = sightings.mySightings().getOrNull() ?: sightings.cachedMySightings()
+                _sightingSummary.value = mine?.let { list -> summariseSightings(list.map { it.row.status }) }
+            }
         }
     }
 
