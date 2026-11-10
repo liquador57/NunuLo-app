@@ -43,6 +43,28 @@ data class PendingSightingEntity(
     @ColumnInfo(defaultValue = "0") val nameSaved: Boolean = false,
     /** Set once the community claim is saved; the default matches Migration(7, 8). */
     @ColumnInfo(defaultValue = "0") val claimSaved: Boolean = false,
+
+    // --- Added in version 2.0.0 (Migration 8 to 9). All are null/false for a sighting queued by an older app. ---
+
+    /** The second, wider photo showing where the plant is growing; the expert uses it to judge wild or planted. */
+    val contextPhotoPath: String? = null,
+    /** Set once the surroundings photo is in storage, so a retry never uploads it twice. */
+    val uploadedContextPath: String? = null,
+    /** "camera" or "gallery"; null for a sighting queued before 2.0.0. */
+    val photoSource: String? = null,
+    /**
+     * "gps_at_capture" (a camera photo with a GPS fix) or "none". When it is not "gps_at_capture", [latitude] and
+     * [longitude] hold 0.0, are ignored, and nothing is sent as a location.
+     */
+    val locationSource: String? = null,
+    /** How accurate the GPS fix was, in metres. */
+    val gpsAccuracyM: Double? = null,
+    /** True when Android reported the fix came from a fake-GPS app. */
+    @ColumnInfo(defaultValue = "0") val isMockLocation: Boolean = false,
+    /** When the photo was taken (milliseconds since 1970). */
+    val capturedAt: Long? = null,
+    /** The user's answer to "Where is it growing?": forest, roadside_field, riverbank or garden_pot. */
+    val habitat: String? = null,
 )
 
 /** Reads and writes the upload queue. An interface is enough here: Room generates every function. */

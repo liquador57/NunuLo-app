@@ -22,9 +22,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         PlantEntity::class, LookAlikeEntity::class, CitationEntity::class, PlantCitationEntity::class,
         PendingSightingEntity::class, SavedItemEntity::class, SearchEntity::class,
-        NameVariantEntity::class,
+        NameVariantEntity::class, ReferenceLocalityEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class NunuLoDatabase : RoomDatabase() {
@@ -74,6 +74,29 @@ abstract class NunuLoDatabase : RoomDatabase() {
                         db.execSQL("ALTER TABLE pending_sightings ADD COLUMN serverSightingId INTEGER")
                         db.execSQL("ALTER TABLE pending_sightings ADD COLUMN nameSaved INTEGER NOT NULL DEFAULT 0")
                         db.execSQL("ALTER TABLE pending_sightings ADD COLUMN claimSaved INTEGER NOT NULL DEFAULT 0")
+                    }
+                }, object : Migration(8, 9) {
+                    // Version 2.0.0: expert sign-off on plants, capture evidence on queued sightings, and the
+                    // published-records table for the map. Queued sightings and bookmarks are kept.
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE plants ADD COLUMN reviewedByLabel TEXT")
+                        db.execSQL("ALTER TABLE plants ADD COLUMN reviewedAt TEXT")
+                        db.execSQL("ALTER TABLE plants ADD COLUMN reviewIsDemo INTEGER NOT NULL DEFAULT 0")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN contextPhotoPath TEXT")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN uploadedContextPath TEXT")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN photoSource TEXT")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN locationSource TEXT")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN gpsAccuracyM REAL")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN isMockLocation INTEGER NOT NULL DEFAULT 0")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN capturedAt INTEGER")
+                        db.execSQL("ALTER TABLE pending_sightings ADD COLUMN habitat TEXT")
+                        db.execSQL(
+                            "CREATE TABLE IF NOT EXISTS reference_localities (id INTEGER NOT NULL, plantId INTEGER NOT NULL, " +
+                                "sourceType TEXT NOT NULL, latitude REAL NOT NULL, longitude REAL NOT NULL, " +
+                                "precision TEXT NOT NULL, localityText TEXT, label TEXT NOT NULL, eventYear INTEGER, " +
+                                "gbifKey INTEGER, PRIMARY KEY(id))"
+                        )
+                        db.execSQL("CREATE INDEX IF NOT EXISTS index_reference_localities_plantId ON reference_localities (plantId)")
                     }
                 })
                 .fallbackToDestructiveMigration(dropAllTables = true)

@@ -77,6 +77,24 @@ abstract class LibraryDao {
     @Insert protected abstract suspend fun insertPlantCitations(items: List<PlantCitationEntity>)
     @Insert protected abstract suspend fun insertNames(items: List<NameVariantEntity>)
 
+    /** Published records for the map: one plant's, or every plant's when [plantId] is null. */
+    @Query("SELECT * FROM reference_localities WHERE :plantId IS NULL OR plantId = :plantId")
+    abstract fun observeReferenceLocalities(plantId: Long?): Flow<List<ReferenceLocalityEntity>>
+
+    /** How many published records each plant has (plantId to count), for the admin library list. */
+    @Query("SELECT plantId, COUNT(*) AS n FROM reference_localities GROUP BY plantId")
+    abstract fun observeReferenceCounts(): Flow<List<ReferenceCount>>
+
+    @Insert protected abstract suspend fun insertReferenceLocalities(items: List<ReferenceLocalityEntity>)
+    @Query("DELETE FROM reference_localities") protected abstract suspend fun clearReferenceLocalities()
+
+    /** Replaces every published record in one transaction, so a failed download cannot leave half a set. */
+    @Transaction
+    open suspend fun replaceReferenceLocalities(rows: List<ReferenceLocalityEntity>) {
+        clearReferenceLocalities()
+        insertReferenceLocalities(rows)
+    }
+
     @Query("DELETE FROM name_variants") protected abstract suspend fun clearNames()
     @Query("DELETE FROM plants") protected abstract suspend fun clearPlants()
     @Query("DELETE FROM look_alikes") protected abstract suspend fun clearLookAlikes()
@@ -107,3 +125,6 @@ abstract class LibraryDao {
         insertNames(names)
     }
 }
+
+/** One row of [LibraryDao.observeReferenceCounts]: how many published records a plant has. */
+data class ReferenceCount(val plantId: Long, val n: Int)

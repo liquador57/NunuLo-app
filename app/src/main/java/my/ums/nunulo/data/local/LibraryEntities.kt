@@ -1,5 +1,6 @@
 package my.ums.nunulo.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -32,6 +33,35 @@ data class PlantEntity(
     val isSample: Boolean,
     /** Ailment groups for the library filter, comma-separated (e.g. "Digestive, Pain & fever"). */
     val ailmentTags: String? = null,
+    /** Who signed this entry off, as shown to users (e.g. "Dr Jane Doe, UMS"); null = not yet expert-reviewed. */
+    val reviewedByLabel: String? = null,
+    /** When it was signed off (ISO date-time text from the server). */
+    val reviewedAt: String? = null,
+    /** True when the sign-off came from a demo placeholder account, so it is never shown as a real expert's. */
+    @ColumnInfo(defaultValue = "0") val reviewIsDemo: Boolean = false,
+)
+
+/**
+ * Table `reference_localities`: a published record of where a plant was collected (in version 2.0.0, herbarium
+ * specimens from GBIF). Drawn on the map as its own layer and kept on the phone, so it works offline.
+ */
+@Entity(tableName = "reference_localities", indices = [Index("plantId")])
+data class ReferenceLocalityEntity(
+    @PrimaryKey val id: Long,
+    val plantId: Long,
+    /** "gbif" (herbarium specimen) or "literature" (a cited paper; not used yet). */
+    val sourceType: String,
+    val latitude: Double,
+    val longitude: Double,
+    /** "exact", "village" or "district": how precisely the source gives the place. */
+    val precision: String,
+    /** The place as the source wrote it. */
+    val localityText: String?,
+    /** One line describing the record, e.g. "Herbarium specimen · SAN 12345". */
+    val label: String,
+    val eventYear: Int?,
+    /** GBIF's id for the record, used to open it on gbif.org. */
+    val gbifKey: Long?,
 )
 
 /** Table `look_alikes`: a plant that can be mistaken for a library plant. Indexed by plantId for the profile page. */
