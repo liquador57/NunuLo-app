@@ -16,7 +16,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Yard
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,12 +44,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import my.ums.nunulo.ui.theme.MAIN_BUTTON_HEIGHT
 import my.ums.nunulo.ui.theme.NunuColors
 
 // Small reusable UI building blocks (buttons, header, cards, chips) shared by every screen, so all screens
 // look the same. Colours come from NunuColors in the theme package.
 
-private val ButtonHeight = 52.dp
+private val ButtonHeight = MAIN_BUTTON_HEIGHT
 private val ButtonShape = RoundedCornerShape(14.dp)
 
 /** Full-width filled button for the main action on a screen. */
@@ -128,17 +135,35 @@ fun Pill(text: String, background: Color, foreground: Color, modifier: Modifier 
     )
 }
 
-/** Coloured chip for a sighting status as stored in the database. */
+/** A [Pill] with a small icon in front of the words, so its meaning never depends on colour alone. */
 @Composable
-fun StatusChip(status: String) {
-    val (label, bg, fg) = when (status) {
-        "pending" -> Triple("Pending", NunuColors.InfoSoft, NunuColors.Info)
-        "confirmed" -> Triple("Confirmed", NunuColors.SuccessSoft, NunuColors.Success)
-        "retake_requested" -> Triple("Retake", NunuColors.WarningSoft, NunuColors.Warning)
-        "rejected" -> Triple("Rejected", NunuColors.DangerSoft, NunuColors.Danger)
-        else -> Triple(status, NunuColors.Page, NunuColors.Text)
+fun IconPill(icon: ImageVector, text: String, background: Color, foreground: Color, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier.background(background, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(14.dp))
+        Text(text, color = foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
-    Pill(label, bg, fg)
+}
+
+/**
+ * Chip for a sighting's status: an icon and plain words (see [sightingStatusText]). [isWild] is the expert's
+ * wild-or-cultivated decision on a confirmed sighting, or null when there is none.
+ */
+@Composable
+fun StatusChip(status: String, isWild: Boolean? = null) {
+    val text = sightingStatusText(status, isWild)
+    when {
+        status == "pending" -> IconPill(Icons.Filled.Schedule, text, NunuColors.WarningSoft, NunuColors.Warning)
+        status == "confirmed" && isWild == false -> IconPill(Icons.Filled.Yard, text, NunuColors.InfoSoft, NunuColors.Info)
+        status == "confirmed" && isWild == true -> IconPill(Icons.Filled.Place, text, NunuColors.SuccessSoft, NunuColors.Success)
+        status == "confirmed" -> IconPill(Icons.Filled.CheckCircle, text, NunuColors.SuccessSoft, NunuColors.Success)
+        status == "retake_requested" -> IconPill(Icons.Filled.CameraAlt, text, NunuColors.DangerSoft, NunuColors.Danger)
+        status == "rejected" -> IconPill(Icons.Filled.Close, text, NunuColors.DangerSoft, NunuColors.Danger)
+        else -> Pill(text, NunuColors.Page, NunuColors.Text)
+    }
 }
 
 /** Square plant thumbnail: the photo at [imageUrl] if there is one, otherwise a leaf icon. [size] is in dp. */
@@ -213,6 +238,17 @@ fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
+}
+
+/** White bordered card with no inner padding or gaps; used where the rows bring their own (menus). */
+@Composable
+fun SectionCardPlain(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
+        border = BorderStroke(1.dp, NunuColors.Border),
+        modifier = modifier.fillMaxWidth(),
+    ) { Column { content() } }
 }
 
 /** A small label above its value; a missing or blank value shows "Not recorded". */
