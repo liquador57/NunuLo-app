@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +39,10 @@ import my.ums.nunulo.data.local.LookAlikeEntity
 import my.ums.nunulo.data.local.NameVariantEntity
 import my.ums.nunulo.data.local.PlantCitation
 import my.ums.nunulo.data.local.PlantEntity
+import my.ums.nunulo.data.repository.isExpertReviewed
+import my.ums.nunulo.data.repository.reviewPillText
 import my.ums.nunulo.ui.components.Callout
+import my.ums.nunulo.ui.components.IconPill
 import my.ums.nunulo.ui.components.LabelValue
 import my.ums.nunulo.ui.components.Pill
 import my.ums.nunulo.ui.components.ScreenHeader
@@ -75,10 +79,11 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> U
             PlantPhoto(plant)
             PlantTitle(plant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (ui.citations.isNotEmpty()) Pill("Cited", NunuColors.PrimarySoft, NunuColors.Primary)
+                ReviewPill(plant)
                 Pill(plant.category, NunuColors.Page, NunuColors.Text)
                 if (plant.isSample) Pill("Sample data", NunuColors.WarningSoft, NunuColors.Warning)
             }
+            ReviewLine(plant)
             SectionCard {
                 Text("Traditional use", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 LabelValue("Part used", plant.partUsed)
@@ -127,6 +132,28 @@ private fun PlantTitle(plant: PlantEntity) {
         )
         plant.commonName?.let { Text(it, color = NunuColors.TextSecondary, fontSize = 13.sp) }
     }
+}
+
+/** Whether a real expert has checked this entry: green when they have, blue while it is only cited. */
+@Composable
+private fun ReviewPill(plant: PlantEntity) {
+    val text = reviewPillText(plant.reviewedByLabel, plant.reviewIsDemo)
+    if (isExpertReviewed(plant.reviewedByLabel, plant.reviewIsDemo)) {
+        IconPill(Icons.Filled.Verified, text, NunuColors.SuccessSoft, NunuColors.Success)
+    } else {
+        Pill(text, NunuColors.InfoSoft, NunuColors.Info)
+    }
+}
+
+/** Who reviewed the entry and when, or a plain statement that nobody has yet. */
+@Composable
+private fun ReviewLine(plant: PlantEntity) {
+    val label = plant.reviewedByLabel
+    Text(
+        if (label == null) "This entry is cited from published sources and has not yet been checked by an expert."
+        else "Reviewed by $label" + (plant.reviewedAt?.take(10)?.let { ", $it" } ?: ""),
+        color = NunuColors.TextSecondary, fontSize = 13.sp,
+    )
 }
 
 /** The plant's warnings (or a default), always ending with "Not medical advice." without repeating it. */

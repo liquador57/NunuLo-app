@@ -44,6 +44,8 @@ import my.ums.nunulo.data.remote.PlantIdUsage
 import my.ums.nunulo.data.remote.ProfileDto
 import my.ums.nunulo.data.repository.AdminRepository
 import my.ums.nunulo.data.repository.ExpertRepository
+import my.ums.nunulo.data.repository.isExpertReviewed
+import my.ums.nunulo.data.repository.reviewPillText
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.ui.components.PlantRow
 import my.ums.nunulo.ui.components.PrimaryButton
@@ -253,6 +255,7 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     var editing by remember { mutableStateOf<CitationDto?>(null) }
     var deleting by remember { mutableStateOf<CitationDto?>(null) }
     var roleChange by remember { mutableStateOf<Pair<ProfileDto, String>?>(null) }
+    var onlyAwaitingReview by remember { mutableStateOf(false) }
     var deciding by remember { mutableStateOf<Pair<ExpertProfileDto, Boolean>?>(null) }
     var addingExpert by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
@@ -266,7 +269,10 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
         if (vm.isAdmin) item { CreditsCard(vm.credits) }
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
         when (vm.tab) {
-            AdminTab.LIBRARY -> libraryTab(vm.plants, onEditPlant, onNewPlant)
+            AdminTab.LIBRARY -> libraryTab(
+                vm.plants, onlyAwaitingReview, onToggleAwaiting = { onlyAwaitingReview = !onlyAwaitingReview },
+                onEditPlant, onNewPlant,
+            )
             AdminTab.ANALYTICS -> analyticsTab(vm.analytics)
             AdminTab.SOURCES -> sourcesTab(vm, onEdit = { editing = it }, onDelete = { deleting = it })
             AdminTab.EXPORT -> exportTab(onExport = { asJson -> vm.export(context, asJson) })
@@ -342,10 +348,25 @@ private fun CreditsCard(credits: String) {
 }
 
 /** Library tab: an "Add a plant" button and every plant, tap to edit. */
-private fun LazyListScope.libraryTab(plants: List<PlantEntity>, onEditPlant: (Long) -> Unit, onNewPlant: () -> Unit) {
+private fun LazyListScope.libraryTab(
+    plants: List<PlantEntity>,
+    onlyAwaitingReview: Boolean,
+    onToggleAwaiting: () -> Unit,
+    onEditPlant: (Long) -> Unit,
+    onNewPlant: () -> Unit,
+) {
     item { PrimaryButton("Add a plant", onClick = onNewPlant) }
-    items(plants, key = { it.id }) { p ->
-        PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit", imageUrl = p.imageUrl) {
+    // Entries no real expert has signed off yet; the filter lets an expert work through just those.
+    val awaiting = plants.filter { !isExpertReviewed(it.reviewedByLabel, it.reviewIsDemo) }
+    item {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!onlyAwaitingReview, { if (onlyAwaitingReview) onToggleAwaiting() }, label = { Text("All ${plants.size}") })
+            FilterChip(onlyAwaitingReview, { if (!onlyAwaitingReview) onToggleAwaiting() }, label = { Text("Awaiting review ${awaiting.size}") })
+        }
+    }
+    items(if (onlyAwaitingReview) awaiting else plants, key = { it.id }) { p ->
+        val status = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo)
+        PlantRow(p.localName, p.scientificName, "$status · tap to edit", imageUrl = p.imageUrl) {
             onEditPlant(p.id)
         }
     }

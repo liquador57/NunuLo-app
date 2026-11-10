@@ -91,9 +91,9 @@ class AppViewModel(
     /** Expert Home: traditional-use claims waiting for a label. */
     val claimsWaiting: StateFlow<Int> = _claimsWaiting.asStateFlow()
 
-    private val _plantsAwaitingReview = MutableStateFlow(0)
-    /** Expert Home: library entries with no expert sign-off yet. */
-    val plantsAwaitingReview: StateFlow<Int> = _plantsAwaitingReview.asStateFlow()
+    /** Expert Home: library entries with no expert sign-off yet (read from the offline library). */
+    val plantsAwaitingReview: StateFlow<Int> =
+        library.awaitingReviewCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private val _pendingApplications = MutableStateFlow(0)
     /** Admin Home: expert applications waiting for a decision. */

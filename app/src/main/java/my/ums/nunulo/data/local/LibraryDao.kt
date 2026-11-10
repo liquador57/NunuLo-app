@@ -44,6 +44,10 @@ abstract class LibraryDao {
     @Query("SELECT COUNT(*) FROM plants")
     abstract fun observeCount(): Flow<Int>
 
+    /** Entries no real expert has signed off yet (a demo placeholder's sign-off does not count). */
+    @Query("SELECT COUNT(*) FROM plants WHERE reviewedByLabel IS NULL OR reviewIsDemo = 1")
+    abstract fun observeAwaitingReviewCount(): Flow<Int>
+
     /**
      * Matches a Plant.id result to a library plant, ignoring case. It matches the main scientific name, or any name
      * in the comma-separated `synonyms` column: the column is normalised to ",name1,name2," (", " becomes ",") and

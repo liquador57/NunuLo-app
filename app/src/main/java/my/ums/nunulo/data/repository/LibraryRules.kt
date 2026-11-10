@@ -14,6 +14,19 @@ fun normalizeSpeciesName(raw: String): String =
 fun parseList(csv: String?): List<String> =
     csv.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
+/**
+ * The words for a library entry's review status. [reviewedByLabel] is who signed it off (null = nobody yet).
+ * A sign-off by a demo placeholder account is never called "Expert-reviewed".
+ */
+fun reviewPillText(reviewedByLabel: String?, isDemo: Boolean): String = when {
+    reviewedByLabel == null -> "Cited · awaiting expert review"
+    isDemo -> "Demo review (placeholder)"
+    else -> "Expert-reviewed"
+}
+
+/** True when a real (non-demo) expert has signed the entry off. */
+fun isExpertReviewed(reviewedByLabel: String?, isDemo: Boolean): Boolean = reviewedByLabel != null && !isDemo
+
 /** A queued sighting can be discarded on the phone only before its photo starts uploading. */
 fun canDiscard(item: PendingSightingEntity): Boolean = item.uploadedPath == null
 

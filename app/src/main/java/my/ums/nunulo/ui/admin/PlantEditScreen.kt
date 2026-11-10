@@ -34,6 +34,7 @@ import my.ums.nunulo.data.remote.NewLookAlike
 import my.ums.nunulo.data.remote.PlantUpsert
 import my.ums.nunulo.data.repository.AILMENT_GROUPS
 import my.ums.nunulo.data.repository.AdminRepository
+import my.ums.nunulo.data.repository.ExpertRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.parseList
 import my.ums.nunulo.ui.components.PrimaryButton
@@ -65,7 +66,34 @@ class PlantEditViewModel(
     private val plantId: Long?,
     private val admin: AdminRepository,
     private val library: LibraryRepository,
+    private val experts: ExpertRepository,
 ) : ViewModel() {
+    // ---- Expert sign-off ----
+    /** Who has signed this entry off (null = nobody yet), as shown to users. */
+    var reviewedByLabel by mutableStateOf<String?>(null)
+        private set
+    var reviewIsDemo by mutableStateOf(false)
+        private set
+    var signingOff by mutableStateOf(false)
+        private set
+
+    /** Records the signed-in expert's name and today's date on this entry (the database checks they may). */
+    fun signOff() {
+        val id = plantId ?: return
+        viewModelScope.launch {
+            signingOff = true
+            experts.signOffPlant(id, null)
+                .onSuccess {
+                    library.refresh()
+                    library.plant(id).first()?.let { reviewedByLabel = it.reviewedByLabel; reviewIsDemo = it.reviewIsDemo }
+                    error = null
+                    info = "Signed off. Your name and today's date are now on this entry."
+                }
+                .onFailure { e -> error = dbMessage(e, "Could not sign off. Check your connection.") }
+            signingOff = false
+        }
+    }
+
     // ---- Basic details ----
     var localName by mutableStateOf("")
     var scientificName by mutableStateOf("")
@@ -130,6 +158,8 @@ class PlantEditViewModel(
 
     /** Copies a saved plant into the form fields (empty text for missing optional values). */
     private fun fillFrom(p: PlantEntity) {
+        reviewedByLabel = p.reviewedByLabel
+        reviewIsDemo = p.reviewIsDemo
         localName = p.localName
         scientificName = p.scientificName
         commonName = p.commonName.orEmpty()
@@ -303,8 +333,17 @@ class PlantEditViewModel(
  * @param canDelete true for admins; experts can curate the library but only admins delete plants.
  */
 @Composable
-fun PlantEditScreen(vm: PlantEditViewModel, isNew: Boolean, canDelete: Boolean, onBack: () -> Unit) {
+fun PlantEditScreen(
+    vm: PlantEditViewModel,
+    isNew: Boolean,
+    canDelete: Boolean,
+    /** True for a verified expert: only they can sign an entry off. */
+    canSignOff: Boolean,
+    onBack: () -> Unit,
+) {
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmSignOff by remember { mutableStateOf(false) }
+    var confirmEditReviewed by remember { mutableStateOf(false) }
     var lookAlikeToDelete by remember { mutableStateOf<LookAlikeDto?>(null) }
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -323,7 +362,28 @@ fun PlantEditScreen(vm: PlantEditViewModel, isNew: Boolean, canDelete: Boolean, 
 
         vm.info?.let { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) }
         vm.error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
-        PrimaryButton(if (vm.saving) "Saving…" else "Save to library", onClick = { vm.save(onBack) }, enabled = !vm.saving)
+        if (!isNew) {
+            Text(
+                vm.reviewedByLabel?.let { "Reviewed by $it" } ?: "Cited · awaiting expert review",
+                color = NunuColors.TextSecondary, fontSize = 13.sp,
+            )
+        }
+        PrimaryButton(
+            if (vm.saving) "Saving…" else "Save to library",
+            // Saving an edit clears an existing sign-off, so ask first.
+            onClick = { if (vm.reviewedByLabel != null) confirmEditReviewed = true else vm.save(onBack) },
+            enabled = !vm.saving,
+        )
+        if (!isNew && canSignOff) {
+            Text(
+                "Signing off records your name and today's date on this entry. Any later edit clears it.",
+                color = NunuColors.TextSecondary, fontSize = 13.sp,
+            )
+            SecondaryButton(
+                if (vm.signingOff) "Signing off…" else "Sign off this entry",
+                onClick = { confirmSignOff = true }, enabled = !vm.signingOff,
+            )
+        }
         SecondaryButton("Cancel", onClick = onBack)
         // Deleting a whole plant is admin-only (the database refuses it for experts too).
         if (!isNew && canDelete) {
@@ -333,6 +393,25 @@ fun PlantEditScreen(vm: PlantEditViewModel, isNew: Boolean, canDelete: Boolean, 
         }
     }
 
+    if (confirmSignOff) {
+        ConfirmDialog(
+            title = "Sign off ${vm.localName}?",
+            text = "I have checked the names, uses, warnings and sources of this entry.",
+            confirm = "Sign off",
+            onConfirm = { confirmSignOff = false; vm.signOff() },
+            onDismiss = { confirmSignOff = false },
+        )
+    }
+    if (confirmEditReviewed) {
+        ConfirmDialog(
+            title = "Save changes to a reviewed entry?",
+            text = "This entry has an expert sign-off. Saving changes clears it, and the entry goes back to " +
+                "\"awaiting expert review\".",
+            confirm = "Save and clear sign-off",
+            onConfirm = { confirmEditReviewed = false; vm.save(onBack) },
+            onDismiss = { confirmEditReviewed = false },
+        )
+    }
     if (confirmDelete) {
         ConfirmDialog(
             title = "Delete ${vm.localName}?",

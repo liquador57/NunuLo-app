@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import my.ums.nunulo.data.local.PlantEntity
+import my.ums.nunulo.data.repository.reviewPillText
 import my.ums.nunulo.data.repository.AILMENT_GROUPS
 import my.ums.nunulo.data.repository.CATEGORIES
 import my.ums.nunulo.data.repository.LibraryFilter
@@ -140,7 +141,7 @@ private fun LibraryPlantRow(p: PlantEntity, onOpenPlant: (Long) -> Unit) {
     PlantRow(
         title = p.localName,
         scientificName = p.scientificName,
-        meta = listOfNotNull(p.family, if (p.isSample) "Sample entry" else "Cited").joinToString(" · "),
+        meta = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo),
         imageUrl = p.imageUrl,
         onClick = { onOpenPlant(p.id) },
     )

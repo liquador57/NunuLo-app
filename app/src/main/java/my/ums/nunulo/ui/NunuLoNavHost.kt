@@ -397,10 +397,12 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             // -1 (or any id <= 0) means "new plant", passed on as null.
             val id = entry.arguments?.getLong("id")?.takeIf { it > 0 }
             val vm: PlantEditViewModel = viewModel {
-                PlantEditViewModel(id, container.adminRepository, container.libraryRepository)
+                PlantEditViewModel(id, container.adminRepository, container.libraryRepository, container.expertRepository)
             }
             PlantEditScreen(
                 vm, isNew = id == null, canDelete = session.profile?.role == "admin",
+                // The database decides who may really sign off; this only hides the button from everyone else.
+                canSignOff = session.profile?.role == "expert",
                 onBack = { nav.popBackStack() },
             )
         }

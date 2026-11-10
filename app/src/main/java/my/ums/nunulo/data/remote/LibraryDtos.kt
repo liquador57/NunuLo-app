@@ -110,6 +110,15 @@ data class NewPlantCitation(
     val page: String?,
 )
 
+/** Who signed a library entry off, from the `public_plant_reviews` RPC (only signed-off entries are returned). */
+@Serializable
+data class PlantReviewDto(
+    @SerialName("plant_id") val plantId: Long,
+    @SerialName("reviewed_by_label") val reviewedByLabel: String? = null,
+    @SerialName("reviewed_at") val reviewedAt: String? = null,
+    @SerialName("is_demo") val isDemo: Boolean = false,
+)
+
 /** An approved local name from the `public_name_variants` RPC (only names the expert accepted are returned). */
 @Serializable
 data class PublicNameDto(
