@@ -1,22 +1,32 @@
 package my.ums.nunulo.ui.map
 
+import android.content.Intent
 import android.graphics.Color
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,24 +38,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.launch
+import my.ums.nunulo.data.local.ReferenceLocalityEntity
 import my.ums.nunulo.data.remote.PublicSighting
-import my.ums.nunulo.data.repository.MapRepository
-import my.ums.nunulo.ui.components.Callout
+import my.ums.nunulo.ui.components.HelpButton
 import my.ums.nunulo.ui.components.PrimaryButton
-import my.ums.nunulo.ui.components.ScreenHeader
-import my.ums.nunulo.ui.components.SectionCard
+import my.ums.nunulo.ui.components.SecondaryButton
+import my.ums.nunulo.ui.theme.MIN_TOUCH
 import my.ums.nunulo.ui.theme.NunuColors
+import my.ums.nunulo.ui.theme.NunuSpace
+import my.ums.nunulo.ui.theme.NunuType
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
@@ -55,9 +66,10 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
 
-// Sightings map: expert-confirmed sightings from Supabase drawn on an OpenStreetMap (osmdroid) map, with a filter
-// by plant. MapViewModel holds the data in Compose `mutableStateOf` properties, so the screen recomposes when they
-// change. The osmdroid MapView is a classic Android View, embedded in Compose with AndroidView.
+// The public map. The OpenStreetMap (osmdroid) map fills the whole screen; the plant filter, the two layer
+// switches and the help button float over the top of it, and a card floats over the bottom with the legend and
+// the details of whatever was tapped. The data and the filter live in MapViewModel.
+// The osmdroid MapView is a classic Android View, embedded in Compose with AndroidView.
 
 /** Rough radius drawn for a blurred sighting (coordinates are rounded to 0.1°, about 11 km). */
 private const val BLUR_RADIUS_M = 5_500.0
@@ -70,150 +82,234 @@ private val BLUR_FILL = Color.argb(60, 46, 125, 50)
 private val BLUR_OUTLINE = Color.argb(160, 46, 125, 50)
 private const val BLUR_OUTLINE_WIDTH = 3f
 
-/**
- * Loads confirmed sightings and keeps the map's filter and selection.
- *
- * Uses Compose `mutableStateOf` instead of StateFlow: the screen reads these properties directly and Compose
- * recomposes when they change. `private set` means only this class can change the loaded data.
- */
-class MapViewModel(private val repo: MapRepository) : ViewModel() {
-    var sightings by mutableStateOf<List<PublicSighting>>(emptyList())
-        private set
-    /** Plant chosen in the filter chips; null = show all plants. */
-    var filterPlantId by mutableStateOf<Long?>(null)
-    /** Sighting whose details card is open, or null. */
-    var selected by mutableStateOf<PublicSighting?>(null)
-    var offline by mutableStateOf(false)
-        private set
-    var loading by mutableStateOf(true)
-        private set
+/** Where a published record opens on the web. GBIF gives every record a permanent page. */
+private const val GBIF_RECORD_URL = "https://www.gbif.org/occurrence/"
 
-    /** Sightings that pass the current plant filter. Recomputed on each read (the list is small). */
-    val visible get() = sightings.filter { filterPlantId == null || it.plantId == filterPlantId }
+private val MAP_HELP = listOf(
+    "Blue squares are published records: herbarium specimens collected in Sabah, taken from GBIF.",
+    "Green pins are sightings from app users that an expert confirmed as growing wild.",
+    "Herbs planted in a garden or a pot are not shown. A planted herb does not tell you where the plant grows naturally.",
+    "A shaded circle means the contributor hid the exact spot. Rare species are never shown.",
+    "A photo chosen from the gallery has no location, so it can never become a pin.",
+)
 
-    /** Plants that have at least one confirmed sighting, for the filter chips: (plantId, localName), A–Z. */
-    val plants get() = sightings.distinctBy { it.plantId }.map { it.plantId to it.localName }.sortedBy { it.second }
-
-    /** Fetches sightings. On failure the previous list is kept and [offline] is set, so the map is not wiped. */
-    fun load() {
-        viewModelScope.launch {
-            loading = true
-            repo.confirmedSightings()
-                .onSuccess { sightings = it; offline = false }
-                .onFailure { offline = true }
-            loading = false
-        }
-    }
-}
-
-/** Map tab. Layout: header and filters on top, the map filling the rest, and an attribution line at the bottom. */
+/** Map tab. [onOpenPlant] opens the library profile of the selected item's plant. */
 @Composable
 fun MapScreen(vm: MapViewModel, onOpenPlant: (Long) -> Unit) {
     // Key `Unit` = run once when the screen enters composition (each visit to the tab), not on every recomposition.
     LaunchedEffect(Unit) { vm.load() }
 
-    Column(Modifier.fillMaxSize()) {
-        MapHeader(vm)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp).clipToBounds()) {
-            OsmMap(vm.visible, onSelect = { vm.selected = it }, onTapEmpty = { vm.selected = null })
-            vm.selected?.let { s ->
-                SelectedSightingCard(
-                    sighting = s,
-                    onClose = { vm.selected = null },
-                    onOpenPlant = onOpenPlant,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
-                )
-            }
-        }
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Rare species are never shown. Shaded circles are approximate. © OpenStreetMap contributors",
-                color = NunuColors.TextSecondary, fontSize = 11.sp,
-            )
-        }
+    // `remember` with keys: the lists handed to the map only change when the data, the filter or a layer switch
+    // changes. Opening a details card must not rebuild several hundred markers.
+    val allRecords = remember(vm.records, vm.filterPlantId) { vm.filteredRecords }
+    val allSightings = remember(vm.sightings, vm.filterPlantId) { vm.filteredSightings }
+    val shownRecords = remember(allRecords, vm.showRecords) { if (vm.showRecords) allRecords else emptyList() }
+    val shownSightings = remember(allSightings, vm.showSightings) { if (vm.showSightings) allSightings else emptyList() }
+
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        OsmMap(
+            shownRecords, shownSightings,
+            onSelect = { vm.selected = it },
+            onTapEmpty = { vm.selected = null },
+        )
+        MapControls(vm, allRecords.size, allSightings.size, Modifier.align(Alignment.TopCenter))
+        BottomCard(
+            vm, nothingForPlant = !vm.loading && allRecords.isEmpty() && allSightings.isEmpty(),
+            onOpenPlant = onOpenPlant, modifier = Modifier.align(Alignment.BottomCenter).padding(NunuSpace.m),
+        )
     }
 }
 
-/** Title, sighting count, plant filter chips and the offline warning. */
+/** Floating over the top of the map: the plant filter and help, then the two layer switches, then the offline note. */
 @Composable
-private fun MapHeader(vm: MapViewModel) {
+private fun MapControls(vm: MapViewModel, recordCount: Int, sightingCount: Int, modifier: Modifier = Modifier) {
     Column(
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(NunuSpace.s),
+        modifier = modifier.fillMaxWidth().statusBarsPadding().padding(NunuSpace.m),
     ) {
-        ScreenHeader("Sightings map")
-        val count = vm.visible.size
-        Text(
-            if (vm.loading) {
-                "Loading confirmed sightings…"
-            } else {
-                "$count expert-confirmed " + if (count == 1) "sighting" else "sightings"
-            },
-            color = NunuColors.TextSecondary, fontSize = 14.sp,
-        )
-        val plants = vm.plants
-        if (plants.isNotEmpty()) {
-            // Changing the filter also closes the details card, since that sighting may now be hidden.
-            fun choose(plantId: Long?) {
-                vm.filterPlantId = plantId
-                vm.selected = null
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.s), verticalAlignment = Alignment.CenterVertically) {
+            PlantFilter(vm, Modifier.weight(1f))
+            Surface(shape = CircleShape, color = NunuColors.Surface, shadowElevation = 2.dp) {
+                HelpButton("About this map", MAP_HELP)
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(vm.filterPlantId == null, { choose(null) }, label = { Text("All") })
-                plants.forEach { (id, name) ->
-                    FilterChip(vm.filterPlantId == id, { choose(id) }, label = { Text(name) })
-                }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+            LayerChip("Published records ($recordCount)", vm.showRecords, Modifier.weight(1f)) {
+                vm.showRecords = !vm.showRecords
+                if (vm.selected is MapSelection.Record) vm.selected = null
+            }
+            LayerChip("Confirmed sightings ($sightingCount)", vm.showSightings, Modifier.weight(1f)) {
+                vm.showSightings = !vm.showSightings
+                if (vm.selected is MapSelection.Sighting) vm.selected = null
             }
         }
         if (vm.offline) {
-            Callout(
-                Icons.Filled.WifiOff, "You are offline",
-                "The map needs internet to load sightings. Map tiles you viewed before may still show.",
-                NunuColors.WarningSoft, NunuColors.Warning,
-            )
+            FloatingNote(Icons.Filled.WifiOff, "You are offline. Published records still show; confirmed sightings need the internet.")
         }
     }
 }
 
-/** Details card shown over the map after tapping a marker or circle. */
+/** The plant filter: one wide button that opens a menu of the plants that have something on the map. */
 @Composable
-private fun SelectedSightingCard(
-    sighting: PublicSighting,
-    onClose: () -> Unit,
-    onOpenPlant: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SectionCard(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(sighting.localName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+private fun PlantFilter(vm: MapViewModel, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Surface(
+            onClick = { open = true }, shape = RoundedCornerShape(24.dp), color = NunuColors.Surface,
+            shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = NunuSpace.l)) {
+                Text(
+                    vm.filterPlantId?.let { vm.plantNames[it] } ?: "All plants",
+                    style = NunuType.bodyStrong, modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = "Choose a plant")
+            }
         }
-        Text(
-            // take(10) keeps the yyyy-MM-dd part of the ISO timestamp.
-            listOfNotNull(sighting.locationName, "confirmed ${sighting.confirmedAt.take(10)}").joinToString(" · "),
-            color = NunuColors.TextSecondary, fontSize = 13.sp,
-        )
-        if (sighting.isBlurred) {
-            Text(
-                "Approximate area only: the contributor hid the exact spot.",
-                color = NunuColors.TextSecondary, fontSize = 12.sp,
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("All plants", style = NunuType.body) }, onClick = { vm.choosePlant(null); open = false })
+            vm.plants.forEach { (id, name) ->
+                DropdownMenuItem(text = { Text(name, style = NunuType.body) }, onClick = { vm.choosePlant(id); open = false })
+            }
+        }
+    }
+}
+
+/** A switch for one map layer. A tick and a filled background show it is on (not colour alone). */
+@Composable
+private fun LayerChip(text: String, on: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+    Surface(
+        checked = on, onCheckedChange = { onToggle() }, shape = RoundedCornerShape(24.dp),
+        color = if (on) NunuColors.PrimarySoft else NunuColors.Surface,
+        border = BorderStroke(1.dp, if (on) NunuColors.Primary else NunuColors.Border),
+        shadowElevation = 2.dp, modifier = modifier.heightIn(min = MIN_TOUCH),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs),
+            modifier = Modifier.padding(horizontal = NunuSpace.m, vertical = NunuSpace.s),
+        ) {
+            if (on) Icon(Icons.Filled.Check, contentDescription = null, tint = NunuColors.Primary, modifier = Modifier.size(18.dp))
+            Text(text, style = NunuType.small, color = NunuColors.Text)
+        }
+    }
+}
+
+@Composable
+private fun FloatingNote(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Surface(shape = RoundedCornerShape(12.dp), color = NunuColors.WarningSoft, shadowElevation = 2.dp) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(NunuSpace.s), verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(NunuSpace.m),
+        ) {
+            Icon(icon, contentDescription = null, tint = NunuColors.Warning)
+            Text(text, style = NunuType.small, color = NunuColors.Text)
+        }
+    }
+}
+
+/**
+ * The card over the bottom of the map. With something selected it shows that item's details; otherwise only the
+ * legend. The legend is in both, so the user never has to remember what a square or a pin means.
+ */
+@Composable
+private fun BottomCard(vm: MapViewModel, nothingForPlant: Boolean, onOpenPlant: (Long) -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = NunuColors.Surface, shadowElevation = 4.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(NunuSpace.l), verticalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+            when (val selected = vm.selected) {
+                is MapSelection.Record -> RecordDetails(
+                    selected.record, vm.plantNames[selected.record.plantId], onClose = { vm.selected = null }, onOpenPlant,
+                )
+                is MapSelection.Sighting -> SightingDetails(selected.sighting, onClose = { vm.selected = null }, onOpenPlant)
+                null -> if (nothingForPlant) {
+                    Text("No published records or confirmed sightings for this plant yet.", style = NunuType.body)
+                }
+            }
+            Legend()
+        }
+    }
+}
+
+/** Square = published record, pin = confirmed wild sighting, plus the map's copyright line. */
+@Composable
+private fun Legend() {
+    Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.l), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(14.dp).background(NunuColors.Info))
+            Text("Herbarium record", style = NunuType.small)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Place, contentDescription = null, tint = NunuColors.Primary, modifier = Modifier.size(18.dp))
+            Text("Wild sighting", style = NunuType.small)
+        }
+    }
+    Text("Map © OpenStreetMap contributors", style = NunuType.small, color = NunuColors.TextSecondary)
+}
+
+@Composable
+private fun CardTitle(title: String, onClose: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = NunuType.heading, modifier = Modifier.weight(1f))
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+    }
+}
+
+/** Details of a tapped published record, with a link to the record's own page on gbif.org. */
+@Composable
+private fun RecordDetails(record: ReferenceLocalityEntity, plantName: String?, onClose: () -> Unit, onOpenPlant: (Long) -> Unit) {
+    val context = LocalContext.current
+    CardTitle(plantName ?: "Published record", onClose)
+    Text(
+        listOfNotNull(record.label, record.eventYear?.let { "collected $it" }, "via GBIF").joinToString(" · "),
+        style = NunuType.body,
+    )
+    record.localityText?.let { Text(it, style = NunuType.small, color = NunuColors.TextSecondary) }
+    Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+        record.gbifKey?.let { key ->
+            SecondaryButton(
+                "Open the record", modifier = Modifier.weight(1f),
+                // Opens in the phone's browser; nothing happens if the phone has no browser.
+                onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, (GBIF_RECORD_URL + key).toUri())) } },
             )
         }
-        PrimaryButton("View plant profile", onClick = { onOpenPlant(sighting.plantId) })
+        PrimaryButton("Plant profile", onClick = { onOpenPlant(record.plantId) }, modifier = Modifier.weight(1f))
     }
+}
+
+/** Details of a tapped sighting: where, when, and which expert confirmed it. */
+@Composable
+private fun SightingDetails(sighting: PublicSighting, onClose: () -> Unit, onOpenPlant: (Long) -> Unit) {
+    CardTitle(sighting.localName, onClose)
+    Text(
+        // take(10) keeps the yyyy-MM-dd part of the ISO timestamp.
+        listOfNotNull(sighting.locationName, "confirmed ${sighting.confirmedAt.take(10)}").joinToString(" · "),
+        style = NunuType.body,
+    )
+    sighting.confirmedBy?.let { Text("Confirmed by $it", style = NunuType.small, color = NunuColors.TextSecondary) }
+    if (sighting.isBlurred) {
+        Text("Approximate area only: the contributor hid the exact spot.", style = NunuType.small, color = NunuColors.TextSecondary)
+    }
+    PrimaryButton("View plant profile", onClick = { onOpenPlant(sighting.plantId) })
 }
 
 /**
  * The osmdroid map inside Compose.
  *
  * - `remember { MapView(...) }` creates the Android View once and keeps it across recompositions, so the map does
- *   not reset its zoom/position every time the sightings list changes.
+ *   not reset its zoom/position every time the lists change.
  * - `AndroidView(factory)` hands that view to Compose. The `update` lambda runs once after the view is created and
- *   again whenever OsmMap recomposes with new values (e.g. a new [sightings] list after filtering); each run clears
- *   and rebuilds all overlays, which is simple and fast enough for the small number of sightings.
+ *   again whenever OsmMap recomposes with new lists (a filter or layer change); each run clears and rebuilds all
+ *   overlays, which is simple and fast enough for a few hundred markers.
  */
 @Composable
-private fun OsmMap(sightings: List<PublicSighting>, onSelect: (PublicSighting) -> Unit, onTapEmpty: () -> Unit) {
+private fun OsmMap(
+    records: List<ReferenceLocalityEntity>,
+    sightings: List<PublicSighting>,
+    onSelect: (MapSelection) -> Unit,
+    onTapEmpty: () -> Unit,
+) {
     val context = LocalContext.current
     val mapView = remember {
         MapView(context).apply {
@@ -240,25 +336,27 @@ private fun OsmMap(sightings: List<PublicSighting>, onSelect: (PublicSighting) -
         onDispose { lifecycle.removeObserver(observer); mapView.onDetach() }
     }
 
-    AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize().clipToBounds(), update = { map ->
+    AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize(), update = { map ->
         map.overlays.clear()
         // Added first so markers and circles (drawn on top) get taps before the empty map does.
         map.overlays.add(emptyTapOverlay(onTapEmpty))
+        // One square drawable is shared by every record marker.
+        val square = recordSquare(map)
+        records.forEach { r ->
+            map.overlays.add(Marker(map).apply {
+                position = GeoPoint(r.latitude, r.longitude)
+                icon = square
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                title = r.label
+                setOnMarkerClickListener { _, _ -> onSelect(MapSelection.Record(r)); true }
+            })
+        }
+        // Sightings are added after the records, so a pin is drawn on top of a square at the same place.
         sightings.forEach { s ->
-            val overlay = if (s.isBlurred) blurredAreaOverlay(map, s, onSelect) else exactMarker(map, s, onSelect)
-            map.overlays.add(overlay)
+            map.overlays.add(if (s.isBlurred) blurredAreaOverlay(map, s, onSelect) else exactMarker(map, s, onSelect))
         }
         map.invalidate() // Redraw now that the overlays changed.
     })
-
-    if (sightings.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Callout(
-                Icons.Filled.Info, null, "No confirmed sightings to show yet.",
-                NunuColors.InfoSoft, NunuColors.Info, modifier = Modifier.padding(12.dp),
-            )
-        }
-    }
 }
 
 /** Catches taps on empty map so the details card can close. */
@@ -268,21 +366,26 @@ private fun emptyTapOverlay(onTapEmpty: () -> Unit): Overlay = MapEventsOverlay(
 })
 
 /** A shaded circle for a sighting whose exact spot the contributor hid (privacy blur). */
-private fun blurredAreaOverlay(map: MapView, s: PublicSighting, onSelect: (PublicSighting) -> Unit): Overlay =
+private fun blurredAreaOverlay(map: MapView, s: PublicSighting, onSelect: (MapSelection) -> Unit): Overlay =
     Polygon(map).apply {
         points = Polygon.pointsAsCircle(GeoPoint(s.latitude, s.longitude), BLUR_RADIUS_M)
         fillPaint.color = BLUR_FILL
         outlinePaint.color = BLUR_OUTLINE
         outlinePaint.strokeWidth = BLUR_OUTLINE_WIDTH
         title = s.localName
-        setOnClickListener { _, _, _ -> onSelect(s); true }
+        setOnClickListener { _, _, _ -> onSelect(MapSelection.Sighting(s)); true }
     }
 
-/** A pin at the exact sighting location. The click listener returns true to say the tap was handled. */
-private fun exactMarker(map: MapView, s: PublicSighting, onSelect: (PublicSighting) -> Unit): Overlay =
+/** A green pin at the exact sighting location. The click listener returns true to say the tap was handled. */
+private fun exactMarker(map: MapView, s: PublicSighting, onSelect: (MapSelection) -> Unit): Overlay =
     Marker(map).apply {
         position = GeoPoint(s.latitude, s.longitude)
+        // osmdroid's own pin, tinted to the app's green. `mutate` keeps the tint from leaking to other markers.
+        ContextCompat.getDrawable(map.context, org.osmdroid.library.R.drawable.marker_default)?.mutate()?.let {
+            it.setTint(NunuColors.Primary.toArgb())
+            icon = it
+        }
         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         title = s.localName
-        setOnMarkerClickListener { _, _ -> onSelect(s); true }
+        setOnMarkerClickListener { _, _ -> onSelect(MapSelection.Sighting(s)); true }
     }

@@ -260,11 +260,13 @@ private fun describeUsageError(e: Throwable): String {
  */
 private fun toCsv(rows: List<ExportRow>): String {
     fun cell(v: Any?) = v?.toString()?.let { "\"" + it.replace("\"", "\"\"") + "\"" } ?: ""
-    val header = "sighting_id,scientific_name,local_name,latitude,longitude,is_blurred,location_name,api_confidence,confirmed_at"
+    val header = "sighting_id,scientific_name,local_name,latitude,longitude,is_blurred,location_name,api_confidence," +
+        "is_wild,location_source,gps_accuracy_m,confirmed_by,confirmed_at"
     val lines = rows.map {
         listOf(
             it.sightingId, it.scientificName, it.localName, it.latitude, it.longitude, it.isBlurred,
-            it.locationName, it.apiConfidence, it.confirmedAt,
+            it.locationName, it.apiConfidence, it.isWild, it.locationSource, it.gpsAccuracyM, it.confirmedBy,
+            it.confirmedAt,
         ).joinToString(",") { v -> cell(v) }
     }
     return (listOf(header) + lines).joinToString("\n")

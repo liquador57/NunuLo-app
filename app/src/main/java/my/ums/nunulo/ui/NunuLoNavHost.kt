@@ -419,7 +419,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             )
         }
         composable(Routes.MAP) {
-            val vm: MapViewModel = viewModel { MapViewModel(container.mapRepository) }
+            val vm: MapViewModel = viewModel { MapViewModel(container.mapRepository, container.libraryRepository) }
             MapScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
         }
         composable(Routes.PROGRESS) {
