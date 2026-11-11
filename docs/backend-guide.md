@@ -192,7 +192,54 @@ prints the expected result next to the actual one. Groups:
 
 ---
 
+## 5b. What version 2.0.0 added (iteration 6)
+
+Five migration files, all in `supabase/migrations/`, applied in this order.
+
+| File | What it adds |
+|---|---|
+| `iteration6_gate.sql` | `identify_requests.is_plant` and `outcome` (`identified`, `not_plant`, `unsure`), written by the `identify` function. |
+| `iteration6_expert.sql` | Table `expert_profiles` (title, name, qualification, affiliation, specialty, evidence, status, demo flag, verification note). Functions `is_verified_expert()`, `expert_byline()`, `submit_expert_application`, `admin_enter_expert`, `decide_expert_application`, `sign_off_plant`, `public_plant_reviews`. Trigger `guard_plant_review`. The three review functions now require a verified expert. |
+| `iteration6_map.sql` | Table `reference_localities` (published records). New `sightings` columns for capture evidence, and latitude/longitude may be empty. Functions `public_reference_localities`, `sighting_review_context`, `resubmit_sighting_photos`, `distance_m`. `review_sighting` takes `p_is_wild`. `public_sightings` returns wild sightings only, with `confirmed_by`. The export gains four columns. |
+| `iteration6_review_byline.sql` | `my_sighting_reviews()`: the reviews of the caller's own sightings, with the reviewer's byline. |
+| `iteration6_analytics_gate.sql` | `admin_analytics` also counts the gate outcomes (`identify_gate`). |
+
+**How "expert" is decided.** `profiles.role = 'expert'` is not enough. `is_verified_expert()` also needs an
+`expert_profiles` row with status `approved`. An admin approves it with `decide_expert_application` and must write
+how the credentials were checked. Revoking the row stops the next review at once, even if the role was not changed.
+
+**How a reviewer's name is shown.** Nothing reads `expert_profiles` for display. `expert_byline(user)` returns
+"Title Name, Affiliation" for a real expert, or exactly "Demo expert (placeholder account)" when the demo flag is
+set. Only other server functions may call it.
+
+**How a sighting reaches the map.** (1) The app records how the photo was taken. (2) `before_sighting_insert`
+removes the location when the photo came from the gallery or the location was not read with the photo. (3) The
+expert sees both photos and `sighting_review_context` (how many published records the species has, the nearest one
+and its distance). (4) `review_sighting(..., p_is_wild)` stores the decision. "Wild" is refused without a captured
+location and a surroundings photo, gives +50 points and makes the sighting visible to `public_sightings`.
+"Cultivated" confirms the species only: no pin, no points change.
+
+**Published records.** The Edge Function `import-gbif` (admin-only) asks GBIF for preserved specimens in Sabah
+with coordinates for each library plant, and upserts them into `reference_localities` by GBIF key, so running it
+twice adds nothing. Its rules are in `functions/import-gbif/gbif.ts` with unit tests. The app copies the records
+into Room during the library sync, so the map shows them offline.
+
+**The identify gate.** `functions/identify/gate.ts` holds the two thresholds and the decision
+(`PLANT_THRESHOLD = 0.5`, `MIN_CONFIDENCE = 0.2`), with unit tests in `gate.test.ts`. A refused photo returns no
+suggestions to the app and stores none, so nothing downstream can use them.
+
 ## 6. Examiner might ask
+
+- *"The examiners said anyone can upload a location, even from home. What changed?"* The location is no longer
+  something the user gives. It is read with the camera photo, a gallery photo has none, and the map only shows
+  sightings that an expert confirmed as wild after seeing the surroundings. The map's main layer is now published
+  herbarium records, which do not depend on users at all.
+- *"Why GBIF and not the localities in your cited papers?"* GBIF gives coordinates for individual specimens with a
+  permanent link to each record. The papers give village or district names, which would have to be turned into
+  points by hand. That is planned, and the table already has a `source_type` and a `precision` column for it.
+- *"Why can an admin not confirm sightings any more?"* Because being in charge of the system is not botanical
+  expertise. The admin's job is to check an expert's credentials; the expert's job is to judge the plant.
+
 
 1. **What if a citizen calls `review_sighting` directly with the API?**
    The first line checks `is_expert_or_admin()` and raises "Only experts can review sightings", so nothing is

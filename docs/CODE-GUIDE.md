@@ -185,3 +185,53 @@ v1.2.0 does exactly what v1.1.3 did; only the code is easier to read:
   helpers.
 - A header comment on every file and "why" comments on the non-obvious parts.
 - No database, server call, screen text or rule was changed. The same 42 unit tests pass.
+
+## 9. What changed in v2.0.0
+
+The pattern is the same (screen → ViewModel → repository → Room or Supabase). What is new:
+
+**Rules as plain functions, each with a unit test.** Decisions that an examiner may ask about are not buried in
+screens. They are small files with no Compose code:
+
+| File | Decides | Test |
+|---|---|---|
+| `data/repository/IdentifyGate.kt` | What the app shows for the server's outcome (not a plant, unsure, identified) | `IdentifyGateTest` |
+| `data/repository/CaptureRules.kt` | Whether a photo's location counts (camera photo with a fix read at capture) | `CaptureRulesTest` |
+| `ui/sightings/LogSightingRules.kt` | What blocks each of the four log steps; whether the sighting can be mapped | `LogSightingRulesTest` |
+| `ui/expert/ReviewRules.kt` | The expert's warning flags; when "Confirm · wild" is allowed; distance wording | `ReviewRulesTest` |
+| `ui/expert/ExpertRules.kt` | The expert application form; the reviewer byline | `ExpertRulesTest` |
+| `ui/NavRules.kt` | Which bottom-bar tabs each role gets | `NavRulesTest` |
+| `ui/components/UiRules.kt` | Status and confidence in plain words | `UiRulesTest` |
+| `ui/auth/SignInViewModel.kt` (`signInErrors`) | Which sign-in fields are wrong | `SignInRulesTest` |
+| `ui/admin/PlantFormRules.kt` | Which plant-form fields are wrong | `PlantFormRulesTest` |
+
+The same rule is always enforced again on the server. The app's copy only gives the user a clear message early.
+
+**Shared interface parts** are in `ui/components/`: `StateView` (loading, empty, error, content), `Dialogs.kt`
+(`ConfirmDialog`, `HelpButton`), `PhotoViews.kt` (`PhotoThumb`, `PhotoViewer`), `MenuRows.kt`, `Fields.kt`
+(`FormField`, `PasswordField`), and the tokens in `ui/theme/Theme.kt` (`NunuSpace`, `NunuType`, `MIN_TOUCH`).
+`docs/ux-heuristics.md` explains why each exists.
+
+**New screens:** `ui/expert/ExpertApplyScreen.kt`, `ui/admin/AdminExpertsTab.kt`,
+`ui/sightings/SightingDetailScreen.kt`, `ui/map/EvidenceMap.kt` (the small map on the review screen), and
+`ui/map/MapViewModel.kt` (moved out of `MapScreen.kt`).
+
+**Follow the new flow end to end:** `IdentifyScreen` (photo, gate outcome) → `LogSightingScreen` (four steps,
+`SightingDraft` carries how the photo was taken) → `SightingRepository.queue` (Room first) → `SightingUploadWorker`
+→ `ExpertQueueScreen` → `ExpertReviewScreen` (`ReviewRepository.reviewContext`, `reviewSighting(..., isWild)`) →
+`MapScreen` (wild only) and `SightingDetailScreen` ("Confirmed by ...").
+
+**"What happens if…?" for 2.0.0**
+
+- *…the photo is a microphone?* The server returns `not_plant` with no suggestions; `identifyKindOf` maps it to the
+  "doesn't look like a plant" state, which has no button to log a sighting.
+- *…the user picks a gallery photo of a wild plant?* It is identified and can be sent, but `locationSourceOf`
+  returns "none", the Send step says it cannot be mapped, the server drops any coordinates, and the expert's
+  "Confirm · wild" button is disabled with the reason.
+- *…an admin opens the review queue?* It is read-only with "Only a credentialed expert can review". If they called
+  the function anyway, the database would refuse.
+- *…an expert edits a plant they signed off?* The app asks first; saving clears the sign-off (a database trigger),
+  and the entry goes back to "Cited · awaiting expert review".
+- *…the phone is offline on the map?* Published records come from Room and still draw; a note says confirmed
+  sightings need the internet.
+

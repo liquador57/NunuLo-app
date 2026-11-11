@@ -73,6 +73,38 @@ The full results are in `verification/07-pentest-2026-11-02.md` in the FYP folde
 | No certificate pinning | Standard Android TLS validation is used; pinning adds operational risk for a student project | Optional |
 | Test data: sightings 6 and 7 are confirmed but have no species; one orphan photo from testing in storage | Data clean-up, not a vulnerability | Clean up before the viva |
 
+## Version 2.0.0 (11 November 2026)
+
+Version 2.0.0 added new rules to the database, so each one got attack cases. All ran against the live project
+inside rolled-back transactions: `pentest.sql` (89 cases), `pentest_v2_expert.sql` (16) and `pentest_v2_map.sql` (16).
+
+| Rule added in 2.0.0 | How it is enforced | Attack cases |
+|---|---|---|
+| Only a credentialed expert reviews; an admin cannot | `is_verified_expert()` (role is expert **and** an approved `expert_profiles` row) inside `review_sighting`, `review_name_variant`, `label_claim` | C11, E1, E2; V cases |
+| Nobody becomes an expert without an approved application | `set_user_role` refuses; `decide_expert_application` is admin-only and needs a verification note | X20, V4, V4b |
+| A reviewer's identity leaves the database only as a byline | `expert_profiles` is private to its owner and admins; names come out only through `expert_byline` inside `public_sightings`, `public_plant_reviews`, `my_sighting_reviews`, `export_confirmed_sightings` | A15, C47, C48, C49 |
+| A sign-off cannot be forged or kept after an edit | `sign_off_plant` is expert-only; trigger `guard_plant_review` clears the sign-off on any change to the entry and blocks direct writes to the review columns | V cases |
+| A garden plant or a gallery photo cannot reach the map | `before_sighting_insert` removes the location of a gallery sighting; `review_sighting` refuses "wild" without a captured location and a surroundings photo; `public_sightings` returns wild sightings only | M cases |
+| A refused photo cannot give a sighting an AI species | The gate stores no suggestions for a refused photo, so the existing "confidence must match a real identification" rule has nothing to match | G1, G2 |
+| Published records cannot be written by users | `reference_localities` has read-only policies; only the admin-checked `import-gbif` function writes | M cases |
+
+**Result:** every case behaved as expected. One case, C37, reports "blocked" where "1 changed" was expected: the
+test citizen had already bookmarked that plant, so the database refused a duplicate. It is a data state, not a
+weakness.
+
+**Security advisor (11 Nov 2026):** no new kind of finding. The list is the same three accepted items as before:
+signed-in users can call the `security definer` functions (intended; each function checks the caller itself),
+`identify_requests` has row-level security with no policies (intended; only server code touches it), and leaked
+password protection is off (a Supabase plan setting).
+
+**What 2.0.0 does not protect against**
+
+- A plastic plant, or a photo of a printed picture of a plant, can pass the gate. The expert's review is the check.
+- A user with a rooted phone can fake the GPS without the fake-GPS flag being set. The expert sees the
+  surroundings photo and the distance to the published records, and decides.
+- The demo expert is a placeholder account. Until a real expert is approved, no review should be presented as an
+  expert's judgment.
+
 ## Questions a lecturer may ask, and the answers
 
 - *"Can a user cheat the points system?"* No. Points and badges are written only by database
@@ -84,4 +116,9 @@ The full results are in `verification/07-pentest-2026-11-02.md` in the FYP folde
 - *"Where is the API key?"* Only in Supabase secrets, used by the `identify` edge function.
 - *"How does a user exercise PDPA rights?"* In-app account deletion removes the account, photos and
   (by cascade) all personal rows.
+- *"Who decides that someone is an expert?"* An admin, after checking the credentials the person entered, and the
+  admin must record how they checked. The database refuses a review from anyone else, including the admin.
+- *"A user can upload a location from their home. What stops that being on the map?"* Three things. A gallery
+  photo has no location at all. A camera photo's location is read with the photo, not typed. And the map only shows
+  sightings an expert confirmed as growing wild, after seeing a photo of the surroundings.
 - *"How did you test security?"* This report plus `supabase/tests/pentest.sql` (repeatable, non-destructive).
