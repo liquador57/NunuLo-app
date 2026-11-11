@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.admin
 
+import my.ums.nunulo.ui.theme.NunuType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,9 +39,9 @@ fun LazyListScope.sourcesTab(vm: AdminViewModel, onEdit: (CitationDto) -> Unit, 
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
-                    Text("${c.author} (${c.year})", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text(c.title, fontSize = 13.sp)
-                    c.journalOrDoi?.let { Text(it, fontSize = 12.sp, color = NunuColors.TextSecondary) }
+                    Text("${c.author} (${c.year})", style = NunuType.bodyStrong)
+                    Text(c.title, style = NunuType.body)
+                    c.journalOrDoi?.let { Text(it, style = NunuType.small, color = NunuColors.TextSecondary) }
                 }
                 TextButton(onClick = { onEdit(c) }) { Text("Edit") }
                 if (vm.isAdmin) TextButton(onClick = { onDelete(c) }) { Text("Delete", color = NunuColors.Danger) }

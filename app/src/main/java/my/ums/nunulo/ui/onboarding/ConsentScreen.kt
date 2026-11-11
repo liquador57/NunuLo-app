@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui.onboarding
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.theme.MIN_TOUCH
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,7 +51,7 @@ fun ConsentScreen(onAccept: () -> Unit) {
         ScreenHeader("Before you start")
         Text(
             "NunuLo helps you identify plants and learn what published research says about them.",
-            color = NunuColors.TextSecondary, fontSize = 15.sp,
+            color = NunuColors.TextSecondary, style = NunuType.body,
         )
         Callout(
             Icons.Filled.Warning, "Not medical advice",
@@ -75,13 +78,14 @@ private fun ConsentRow(text: String, checked: Boolean, onChange: (Boolean) -> Un
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        // The whole row is the tap target, not just the small box.
+        // The whole row is the tap target, not just the small box, and it is at least 48 dp tall.
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = MIN_TOUCH)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
             .padding(vertical = 10.dp),
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
-        Text(text, fontSize = 14.sp)
+        Text(text, style = NunuType.body)
     }
 }

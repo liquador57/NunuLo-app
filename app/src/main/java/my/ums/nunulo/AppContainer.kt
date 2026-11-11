@@ -52,6 +52,9 @@ class AppContainer(context: Context) {
     /** Set when the app is opened from a password-reset email link. */
     val passwordRecovery = MutableStateFlow(false)
 
+    /** Set by "See it on the map" on a plant profile; the map screen filters to this plant once, then clears it. */
+    val mapFocusPlant = MutableStateFlow<Long?>(null)
+
     /** Hand-off from the identify result to the "Log a sighting" screen. */
     var sightingDraft: SightingDraft? = null
 }

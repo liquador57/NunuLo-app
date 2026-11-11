@@ -38,6 +38,8 @@ data class AnalyticsDto(
     @SerialName("active_contributors_30d") val activeContributors: Int = 0,
     @SerialName("reviews_per_expert") val reviewsPerExpert: List<ExpertCount> = emptyList(),
     val library: Map<String, Int> = emptyMap(),
+    /** What the identify gate decided, counted per outcome: "identified", "not_plant", "unsure". */
+    @SerialName("identify_gate") val identifyGate: Map<String, Int> = emptyMap(),
 ) {
     /** Hours from submission to expert review; `n` is how many reviewed sightings were measured. */
     @Serializable data class Turnaround(val avg: Double? = null, val median: Double? = null, val n: Int = 0)

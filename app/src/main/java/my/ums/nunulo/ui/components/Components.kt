@@ -127,7 +127,7 @@ fun Pill(text: String, background: Color, foreground: Color, modifier: Modifier 
     Text(
         text,
         color = foreground,
-        fontSize = 12.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = modifier
             .background(background, RoundedCornerShape(50))
@@ -218,7 +218,7 @@ fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: Str
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Text(scientificName, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = NunuColors.TextSecondary)
-                if (meta != null) Text(meta, fontSize = 12.sp, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
+                if (meta != null) Text(meta, fontSize = 13.sp, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
             }
             if (onClick != null) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = NunuColors.TextSecondary)
@@ -255,7 +255,7 @@ fun SectionCardPlain(modifier: Modifier = Modifier, content: @Composable () -> U
 @Composable
 fun LabelValue(label: String, value: String?) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value?.takeIf { it.isNotBlank() } ?: "Not recorded", fontSize = 14.sp)
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value?.takeIf { it.isNotBlank() } ?: "Not recorded", fontSize = 16.sp)
     }
 }

@@ -1,5 +1,10 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.components.StateView
+import my.ums.nunulo.ui.components.LoadState
+import my.ums.nunulo.ui.components.ConfirmDialog
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,15 +46,30 @@ class NotificationsViewModel(private val repo: NotificationRepository) : ViewMod
         private set
     var error by mutableStateOf(false)
         private set
+    var loading by mutableStateOf(true)
+        private set
+
+    /** What the screen should draw: a spinner, an error with Retry, an empty message, or the list. */
+    val state: LoadState<List<NotificationRow>>
+        get() = when {
+            loading && items.isEmpty() -> LoadState.Loading
+            error -> LoadState.Error("Could not load notifications. Check your internet connection.")
+            items.isEmpty() -> LoadState.Empty(
+                "No notifications yet", "You will be told here when an expert reviews one of your sightings.",
+            )
+            else -> LoadState.Content(items)
+        }
 
     fun load() {
         viewModelScope.launch {
+            loading = true
             repo.list()
                 .onSuccess {
                     items = it
                     error = false
                 }
                 .onFailure { error = true }
+            loading = false
             // Opening the list counts as reading the alerts.
             repo.markAllRead()
         }
@@ -72,21 +92,30 @@ class NotificationsViewModel(private val repo: NotificationRepository) : ViewMod
 @Composable
 fun NotificationsScreen(vm: NotificationsViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
+    var askClear by remember { mutableStateOf(false) }
+    if (askClear) {
+        ConfirmDialog(
+            title = "Clear all notifications?",
+            lossText = "All ${vm.items.size} notifications are deleted. Your sightings and points are not affected. This cannot be undone.",
+            confirmLabel = "Clear all",
+            onConfirm = { askClear = false; vm.clearAll() },
+            onDismiss = { askClear = false },
+        )
+    }
+    val state = vm.state
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(20.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         item { ScreenHeader("Notifications", onBack = onBack) }
-        if (vm.items.isNotEmpty()) item {
-            TextButton(onClick = vm::clearAll) { Text("Clear all", color = NunuColors.Danger) }
-        }
-        if (vm.error) item {
-            Text("Could not load notifications. Check your internet connection.", color = NunuColors.TextSecondary)
-        }
-        if (!vm.error && vm.items.isEmpty()) item { Text("No notifications yet.", color = NunuColors.TextSecondary) }
-        items(vm.items, key = { it.id }) { n ->
-            NotificationCard(n, onDelete = { vm.delete(n.id) })
+        if (state is LoadState.Content) {
+            item { TextButton(onClick = { askClear = true }) { Text("Clear all", style = NunuType.body, color = NunuColors.Danger) } }
+            items(state.value, key = { it.id }) { n ->
+                NotificationCard(n, onDelete = { vm.delete(n.id) })
+            }
+        } else {
+            item { StateView(state, onRetry = vm::load) {} }
         }
     }
 }
@@ -97,9 +126,9 @@ private fun NotificationCard(n: NotificationRow, onDelete: () -> Unit) {
     SectionCard {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(n.title, fontWeight = if (n.isRead) FontWeight.Medium else FontWeight.Bold)
-                Text(n.message, fontSize = 14.sp)
-                Text(n.createdAt.take(10), color = NunuColors.TextSecondary, fontSize = 12.sp)
+                Text(n.title, style = NunuType.body, fontWeight = if (n.isRead) FontWeight.Medium else FontWeight.Bold)
+                Text(n.message, style = NunuType.body)
+                Text(n.createdAt.take(10), style = NunuType.small, color = NunuColors.TextSecondary)
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.Close, contentDescription = "Delete notification", tint = NunuColors.TextSecondary)

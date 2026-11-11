@@ -321,7 +321,13 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             val vm: PlantViewModel = viewModel {
                 PlantViewModel(container.libraryRepository, id, container.workspaceRepository)
             }
-            PlantProfileScreen(vm, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGN_IN) })
+            PlantProfileScreen(
+                vm, onBack = { nav.popBackStack() }, onSignIn = { nav.navigate(Routes.SIGN_IN) },
+                onSeeOnMap = { plantId ->
+                    container.mapFocusPlant.value = plantId
+                    nav.navigateTab(Routes.MAP)
+                },
+            )
         }
         composable(Routes.SAVED) {
             val vm: SavedViewModel = viewModel { SavedViewModel(container.workspaceRepository) }
@@ -420,6 +426,14 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
         }
         composable(Routes.MAP) {
             val vm: MapViewModel = viewModel { MapViewModel(container.mapRepository, container.libraryRepository) }
+            // "See it on the map" on a plant profile leaves the plant's id here; the map filters to it once.
+            val focus by container.mapFocusPlant.collectAsStateWithLifecycle()
+            LaunchedEffect(focus) {
+                focus?.let {
+                    vm.choosePlant(it)
+                    container.mapFocusPlant.value = null
+                }
+            }
             MapScreen(vm, onOpenPlant = { nav.navigate(Routes.plant(it)) })
         }
         composable(Routes.PROGRESS) {

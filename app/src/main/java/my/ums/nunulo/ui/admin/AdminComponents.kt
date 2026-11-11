@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui.admin
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.theme.MIN_TOUCH
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,15 +55,20 @@ internal fun dbMessage(e: Throwable, fallback: String): String {
 /** The trimmed text, or null when it is empty, so optional fields are stored as NULL rather than "". */
 internal fun String.trimOrNull(): String? = trim().takeIf { it.isNotEmpty() }
 
-/** A full-width text field with a label; [multi] lets it grow to several lines. */
+/**
+ * A full-width text field with a label; [multi] lets it grow to several lines. A non-null [error] turns the
+ * outline red and is written directly under the field, so the message sits beside what it is about.
+ */
 @Composable
-internal fun Field(label: String, value: String, multi: Boolean = false, onChange: (String) -> Unit) {
+internal fun Field(label: String, value: String, multi: Boolean = false, error: String? = null, onChange: (String) -> Unit) {
     OutlinedTextField(
         value,
         onChange,
         label = { Text(label) },
         singleLine = !multi,
         minLines = if (multi) 2 else 1,
+        isError = error != null,
+        supportingText = error?.let { { Text(it, style = NunuType.small) } },
         modifier = Modifier.fillMaxWidth(),
     )
 }
@@ -76,22 +84,23 @@ internal fun CheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Uni
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = MIN_TOUCH)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
             .padding(vertical = 10.dp),
     ) {
         Checkbox(checked, onCheckedChange = null)
-        Text(text, fontSize = 14.sp)
+        Text(text, style = NunuType.body)
     }
 }
 
-/** A confirmation dialog for destructive actions; the confirm button is shown in the danger colour. */
+/**
+ * The admin screens' confirmation before anything is lost. It is the app-wide dialog (ui/components/Dialogs.kt)
+ * under the shorter parameter names these screens already use: [text] says what will be lost and [confirm]
+ * names the action.
+ */
 @Composable
 internal fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, color = NunuColors.Danger) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    my.ums.nunulo.ui.components.ConfirmDialog(
+        title = title, lossText = text, confirmLabel = confirm, onConfirm = onConfirm, onDismiss = onDismiss,
     )
 }

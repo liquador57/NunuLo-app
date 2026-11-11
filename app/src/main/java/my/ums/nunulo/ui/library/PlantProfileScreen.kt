@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.library
 
+import my.ums.nunulo.ui.components.SecondaryButton
+import my.ums.nunulo.ui.theme.NunuType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +56,7 @@ import my.ums.nunulo.ui.theme.NunuColors
 
 /** Plant profile. The bookmark sends guests to sign in, because saving is tied to an account. */
 @Composable
-fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> Unit) {
+fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> Unit, onSeeOnMap: (Long) -> Unit) {
     val saved by vm.isSaved.collectAsStateWithLifecycle()
     val ui by vm.ui.collectAsStateWithLifecycle()
     val plant = ui.plant
@@ -84,16 +86,18 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> U
                 if (plant.isSample) Pill("Sample data", NunuColors.WarningSoft, NunuColors.Warning)
             }
             ReviewLine(plant)
+            // Safety comes before the uses, so nobody reads how a plant is prepared without seeing its warnings.
+            Callout(Icons.Filled.Shield, "Safety", safetyText(plant.warnings), NunuColors.DangerSoft, NunuColors.Danger)
             SectionCard {
-                Text("Traditional use", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Traditional use", style = NunuType.heading)
                 LabelValue("Part used", plant.partUsed)
                 LabelValue("Preparation", plant.preparation)
                 LabelValue("Used for", plant.illnessTreated)
             }
-            Callout(Icons.Filled.Shield, "Safety", safetyText(plant.warnings), NunuColors.DangerSoft, NunuColors.Danger)
             if (ui.names.isNotEmpty()) LocalNamesCard(ui.names)
             if (ui.lookAlikes.isNotEmpty()) LookAlikesCard(ui.lookAlikes)
             SourcesCard(ui.citations)
+            SecondaryButton("See it on the map", onClick = { onSeeOnMap(plant.id) })
         }
     }
 }
@@ -118,7 +122,7 @@ private fun PlantPhoto(plant: PlantEntity) {
                 )
             }
         }
-        plant.imageCredit?.let { Text("Photo: $it", color = NunuColors.TextSecondary, fontSize = 11.sp) }
+        plant.imageCredit?.let { Text("Photo: $it", style = NunuType.small, color = NunuColors.TextSecondary) }
     }
 }
 
@@ -166,12 +170,14 @@ private fun safetyText(warnings: String?): String {
 @Composable
 private fun LocalNamesCard(names: List<NameVariantEntity>) {
     SectionCard {
-        Text("Local names", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-        Text("Shared by the community and approved by an expert.", color = NunuColors.TextSecondary, fontSize = 12.sp)
+        Text("Local names", style = NunuType.heading)
+        Text("Shared by the community and approved by an expert.", style = NunuType.small, color = NunuColors.TextSecondary)
         names.forEach { n ->
-            val district = n.district?.let { " · $it" } ?: ""
-            val sharedBy = n.sourcePerson?.let { " (shared by $it)" } ?: ""
-            Text(n.localName + district + sharedBy, fontSize = 14.sp)
+            Column {
+                Text(n.localName + (n.district?.let { " · $it" } ?: ""), style = NunuType.body)
+                // The person who shared the name holds the knowledge; they are credited, not called an expert.
+                n.sourcePerson?.let { Text("Knowledge holder: $it", style = NunuType.small, color = NunuColors.TextSecondary) }
+            }
         }
     }
 }
@@ -180,7 +186,7 @@ private fun LocalNamesCard(names: List<NameVariantEntity>) {
 @Composable
 private fun LookAlikesCard(lookAlikes: List<LookAlikeEntity>) {
     SectionCard {
-        Text("Look-alikes", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text("Look-alikes", style = NunuType.heading)
         lookAlikes.forEach { la ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 if (la.isToxic) {
@@ -198,7 +204,7 @@ private fun LookAlikesCard(lookAlikes: List<LookAlikeEntity>) {
 @Composable
 private fun SourcesCard(citations: List<PlantCitation>) {
     SectionCard {
-        Text("Sources", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text("Sources", style = NunuType.heading)
         if (citations.isEmpty()) Text("No citation linked yet.", color = NunuColors.TextSecondary, fontSize = 13.sp)
         citations.forEach { c -> Text(citationText(c), fontSize = 13.sp) }
     }

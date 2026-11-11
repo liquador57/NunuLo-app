@@ -218,7 +218,7 @@ private fun ClaimCard(
                 .joinToString(" · "),
             color = NunuColors.TextSecondary, fontSize = 13.sp,
         )
-        Text("Claims stay labelled and are never shown as advice.", color = NunuColors.Warning, fontSize = 12.sp)
+        Text("Claims stay labelled and are never shown as advice.", color = NunuColors.Warning, fontSize = 13.sp)
         if (canReview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DecisionButton("Needs research", NunuColors.Warning, Modifier.weight(1f), onNeedsResearch)
             DecisionButton("Reject", NunuColors.Danger, Modifier.weight(1f), onReject)
@@ -234,6 +234,6 @@ internal fun DecisionButton(text: String, color: Color, modifier: Modifier, onCl
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color),
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(48.dp),
     ) { Text(text, fontSize = 14.sp) }
 }
