@@ -70,6 +70,8 @@ data class ReviewRow(
     val decision: String,
     val feedback: String? = null,
     @SerialName("created_at") val createdAt: String,
+    /** The reviewing expert's byline; only filled by the server function `my_sighting_reviews`. */
+    @SerialName("reviewed_by") val reviewedBy: String? = null,
 )
 
 /** One row of the `name_variants` table: a local name suggested by a user, waiting for or past expert review. */
@@ -151,4 +153,21 @@ data class ExportRow(
     @SerialName("gps_accuracy_m") val gpsAccuracyM: Double? = null,
     @SerialName("confirmed_by") val confirmedBy: String? = null,
     @SerialName("confirmed_at") val confirmedAt: String,
+)
+
+/** One published record near a sighting, for the expert's evidence map. */
+@Serializable
+data class NearbyRecord(val latitude: Double, val longitude: Double, val label: String = "")
+
+/**
+ * What the server function `sighting_review_context` returns: the published records of a species compared with
+ * one sighting. [nearestDistanceM] is null when the species has no record or the sighting has no location.
+ */
+@Serializable
+data class ReviewContext(
+    @SerialName("record_count") val recordCount: Int = 0,
+    @SerialName("nearest_distance_m") val nearestDistanceM: Double? = null,
+    @SerialName("nearest_label") val nearestLabel: String? = null,
+    @SerialName("nearest_year") val nearestYear: Int? = null,
+    val nearby: List<NearbyRecord> = emptyList(),
 )

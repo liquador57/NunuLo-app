@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui
 
+import my.ums.nunulo.ui.sightings.SightingDetailViewModel
+import my.ums.nunulo.ui.sightings.SightingDetailScreen
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,6 +114,8 @@ object Routes {
     const val EXPERT_APPLY = "apply-expert"
     fun plant(id: Long) = "plant/$id"
     fun expertReview(id: Long) = "expert/$id"
+    const val SIGHTING = "sighting/{id}"
+    fun sighting(id: Long) = "sighting/$id"
     /** id = -1 creates a new plant. */
     fun adminPlant(id: Long) = "admin/plant/$id"
 }
@@ -357,7 +361,15 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
         }
         composable(Routes.MY_SIGHTINGS) {
             val vm: MySightingsViewModel = viewModel { MySightingsViewModel(container.sightingRepository) }
-            MySightingsScreen(vm, onBack = { nav.popBackStack() })
+            MySightingsScreen(vm, onBack = { nav.popBackStack() }, onOpenSighting = { nav.navigate(Routes.sighting(it)) })
+        }
+        composable(Routes.SIGHTING, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
+            val id = entry.arguments?.getLong("id") ?: 0L
+            val vm: SightingDetailViewModel = viewModel { SightingDetailViewModel(id, container.sightingRepository) }
+            SightingDetailScreen(
+                vm, onBack = { nav.popBackStack() },
+                onOpenPlant = { nav.navigate(Routes.plant(it)) },
+            )
         }
         composable(Routes.NOTIFICATIONS) {
             val vm: NotificationsViewModel = viewModel { NotificationsViewModel(container.notificationRepository) }
@@ -368,7 +380,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
                 ExpertQueueViewModel(container.reviewRepository, container.libraryRepository)
             }
             ExpertQueueScreen(
-                vm, onBack = { nav.popBackStack() },
+                vm, canReview = session.profile?.role == "expert", onBack = { nav.popBackStack() },
                 onOpenSighting = { nav.navigate(Routes.expertReview(it)) },
             )
         }

@@ -1,5 +1,7 @@
 package my.ums.nunulo.data.repository
 
+import my.ums.nunulo.data.remote.ClaimRow
+import my.ums.nunulo.data.remote.NameVariantRow
 import android.content.Context
 import android.util.Log
 import io.github.jan.supabase.SupabaseClient
@@ -66,11 +68,21 @@ data class MySighting(
     val plant: PlantEntity?,
     /** Latest expert feedback (reason for a retake or rejection, or a note). */
     val feedback: String?,
+    /** Byline of the expert who made the latest decision, or null when not reviewed yet. */
+    val reviewedBy: String? = null,
 )
+
+/** What the contributor wrote down with a sighting: a local name and a use they heard, if any. */
+data class SightingKnowledge(val localName: String?, val claimText: String?)
 
 /** Last list downloaded, so "My sightings" still shows something offline. */
 @Serializable
-private data class SightingsCache(val userId: String, val rows: List<SightingRow>, val feedback: Map<Long, String?>)
+private data class SightingsCache(
+    val userId: String,
+    val rows: List<SightingRow>,
+    val feedback: Map<Long, String?>,
+    val reviewers: Map<Long, String?> = emptyMap(),
+)
 
 /** Trims [text]; returns null if nothing is left, so empty form fields are stored as "no value". */
 private fun textOrNull(text: String?): String? = text?.trim()?.takeIf { it.isNotEmpty() }
@@ -256,20 +268,40 @@ class SightingRepository(
             filter { eq("user_id", uid) }
             order("created_at", Order.DESCENDING)
         }.decodeList<SightingRow>()
-        val feedback = if (rows.isEmpty()) emptyMap() else latestFeedback(rows.map { it.id })
+        val reviews = if (rows.isEmpty()) emptyMap() else latestReviews()
+        val feedback = reviews.mapValues { it.value.feedback }
+        val reviewers = reviews.mapValues { it.value.reviewedBy }
         withContext(Dispatchers.IO) {
             // Failing to write the cache must not fail the download.
-            runCatching { cacheFile.writeText(Json.encodeToString(SightingsCache(uid, rows, feedback))) }
+            runCatching { cacheFile.writeText(Json.encodeToString(SightingsCache(uid, rows, feedback, reviewers))) }
         }
-        toMySightings(rows, feedback)
+        toMySightings(rows, feedback, reviewers)
     }
 
-    /** Sighting id → the newest review's feedback (reviews are sorted newest first, so `first()` is the latest). */
-    private suspend fun latestFeedback(sightingIds: List<Long>): Map<Long, String?> =
-        supabase.from("expert_reviews").select {
-            filter { isIn("sighting_id", sightingIds) }
-            order("created_at", Order.DESCENDING)
-        }.decodeList<ReviewRow>().groupBy { it.sightingId }.mapValues { it.value.first().feedback }
+    /**
+     * Sighting id → its newest review. The server function `my_sighting_reviews` returns the reviews of the
+     * caller's own sightings, newest first (so `first()` is the latest), each with the expert's public byline.
+     */
+    private suspend fun latestReviews(): Map<Long, ReviewRow> =
+        supabase.postgrest.rpc("my_sighting_reviews").decodeList<ReviewRow>()
+            .groupBy { it.sightingId }.mapValues { it.value.first() }
+
+    /** One of the user's sightings from the cached list (so it opens offline), or from the server if not cached. */
+    suspend fun mySighting(id: Long): MySighting? =
+        cachedMySightings()?.find { it.row.id == id } ?: mySightings().getOrNull()?.find { it.row.id == id }
+
+    /** The local name and heard use the user sent with sighting [sightingId]; both null when offline or not given. */
+    suspend fun knowledgeFor(sightingId: Long): SightingKnowledge {
+        val name = runCatching {
+            supabase.from("name_variants").select { filter { eq("sighting_id", sightingId) } }
+                .decodeList<NameVariantRow>().firstOrNull()?.localName
+        }.getOrNull()
+        val claim = runCatching {
+            supabase.from("community_claims").select { filter { eq("sighting_id", sightingId) } }
+                .decodeList<ClaimRow>().firstOrNull()?.claimText
+        }.getOrNull()
+        return SightingKnowledge(name, claim)
+    }
 
     /** The last downloaded list for the signed-in user, or null if there is none. */
     suspend fun cachedMySightings(): List<MySighting>? {
@@ -278,12 +310,14 @@ class SightingRepository(
             runCatching { Json.decodeFromString<SightingsCache>(cacheFile.readText()) }.getOrNull()
         } ?: return null
         // Never show one account's cached list to another account on the same phone.
-        return if (cache.userId == uid) toMySightings(cache.rows, cache.feedback) else null
+        return if (cache.userId == uid) toMySightings(cache.rows, cache.feedback, cache.reviewers) else null
     }
 
-    private suspend fun toMySightings(rows: List<SightingRow>, feedback: Map<Long, String?>): List<MySighting> {
+    private suspend fun toMySightings(
+        rows: List<SightingRow>, feedback: Map<Long, String?>, reviewers: Map<Long, String?>,
+    ): List<MySighting> {
         val plants = library.plantsById()
-        return rows.map { MySighting(it, it.plantId?.let(plants::get), feedback[it.id]) }
+        return rows.map { MySighting(it, it.plantId?.let(plants::get), feedback[it.id], reviewers[it.id]) }
     }
 
     /** Removes the cached list (on sign-out or account deletion). */

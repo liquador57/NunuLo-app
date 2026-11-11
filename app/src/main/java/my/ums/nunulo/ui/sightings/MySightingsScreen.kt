@@ -1,5 +1,15 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.theme.NunuSpace
+import my.ums.nunulo.ui.components.PhotoViewer
+import my.ums.nunulo.ui.components.PhotoThumb
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,9 +57,10 @@ import java.io.File
 
 // Screen + ViewModel: "My sightings". Because sightings are saved offline first, the user sees three stages here:
 //  1. Waiting on the phone  - rows in the local Room queue, not on the server yet ("Waiting to upload", Discard).
-//  2. Uploaded, not reviewed - server rows with status "pending" (Withdraw).
+//  2. Uploaded, not reviewed - server rows with status "pending".
 //  3. Reviewed               - status "confirmed", "rejected" or "retake_requested", with the expert's note
-//                              (a retake request offers "Retake photo").
+//                              (a retake request offers "Retake photos").
+// Tapping a card opens SightingDetailScreen, which is also where a pending sighting is withdrawn.
 
 /** Sighting status values stored on the server (sightings.status). */
 private const val STATUS_PENDING = "pending"
@@ -77,21 +88,9 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
     /** The waiting sightings themselves, so each can be shown and discarded. */
     val queued = repo.pendingItems.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    /**
-     * Withdraws an uploaded sighting that is still pending. This is a server function (`withdraw_sighting`), not a
-     * plain delete, because the sighting already earned +10 points: the server removes it and takes the points
-     * back in one transaction. Points are never changed by the app itself, so a modified app cannot skip the penalty.
-     */
-    fun withdraw(sighting: SightingRow) {
-        viewModelScope.launch {
-            repo.withdraw(sighting)
-                .onSuccess {
-                    message = "Sighting withdrawn. 10 points were taken back."
-                    load()
-                }
-                .onFailure { message = "Could not withdraw it. It may already have been reviewed, or you are offline." }
-        }
-    }
+    /** Sighting id → a short-lived signed link to its plant photo (the bucket is private). Empty when offline. */
+    var photoUrls by mutableStateOf<Map<Long, String>>(emptyMap())
+        private set
 
     /**
      * Deletes a sighting that is still waiting on the phone. Only allowed before its upload has started: once the
@@ -123,6 +122,7 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
                 .onSuccess {
                     items = it
                     message = null
+                    loadPhotoLinks(it)
                 }
                 .onFailure {
                     val cached = repo.cachedMySightings()
@@ -134,6 +134,15 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
                     }
                 }
             loading = false
+        }
+    }
+
+    /** Asks the server for a link to each card's photo, one at a time, filling the cards in as they arrive. */
+    private suspend fun loadPhotoLinks(list: List<MySighting>) {
+        list.forEach { s ->
+            if (s.row.id !in photoUrls) {
+                repo.photoUrl(s.row.imagePath)?.let { photoUrls = photoUrls + (s.row.id to it) }
+            }
         }
     }
 
@@ -153,21 +162,16 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
 
 /** The "My sightings" screen: upload queue first, then the user's sightings from the server. */
 @Composable
-fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
+fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighting: (Long) -> Unit) {
     val pending by vm.pendingUploads.collectAsStateWithLifecycle()
     val queued by vm.queued.collectAsStateWithLifecycle()
     // Which sighting the camera is retaking; read when the photos come back.
     var retaking by remember { mutableStateOf<SightingRow?>(null) }
     // A retake needs two photos. The plant photo is kept here while the camera opens again for the surroundings.
     var retakePlantPhoto by remember { mutableStateOf<File?>(null) }
-    // Non-null means the "Withdraw?" confirm dialog is open for that sighting.
-    var withdrawing by remember { mutableStateOf<SightingRow?>(null) }
-    withdrawing?.let { row ->
-        WithdrawDialog(
-            onConfirm = { withdrawing = null; vm.withdraw(row) },
-            onDismiss = { withdrawing = null },
-        )
-    }
+    // The photo open in the full-screen viewer; null means the viewer is closed.
+    var viewing by remember { mutableStateOf<String?>(null) }
+    viewing?.let { PhotoViewer(listOf("Plant photo" to it), 0, onClose = { viewing = null }) }
     val contextCamera = rememberCamera(
         onPhoto = { file ->
             val row = retaking
@@ -212,24 +216,15 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit) {
             item { Text("No sightings yet. Identify a plant and log it to earn points.", color = NunuColors.TextSecondary) }
         }
         items(vm.items, key = { it.row.id }) { s ->
+            val photo = vm.photoUrls[s.row.id]
             MySightingCard(
-                s,
+                s, photo,
+                onOpen = { onOpenSighting(s.row.id) },
+                onViewPhoto = { viewing = photo },
                 onRetake = { retaking = s.row; camera() },
-                onWithdraw = { withdrawing = s.row },
             )
         }
     }
-}
-
-@Composable
-private fun WithdrawDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Withdraw this sighting?") },
-        text = { Text("You lose the 10 points it earned. This cannot be undone.") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Withdraw", color = NunuColors.Danger) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /** Stage 1: a sighting still on the phone. */
@@ -246,31 +241,32 @@ private fun QueuedSightingCard(q: PendingSightingEntity, onDiscard: () -> Unit) 
     }
 }
 
-/** Stages 2 and 3: a sighting on the server, with its status, expert note and the action that fits its status. */
+/**
+ * Stages 2 and 3: a sighting on the server, with its photo, status and expert note. Tapping the card opens its
+ * details ([onOpen]); tapping the photo opens it full screen ([onViewPhoto]).
+ */
 @Composable
-private fun MySightingCard(s: MySighting, onRetake: () -> Unit, onWithdraw: () -> Unit) {
+private fun MySightingCard(s: MySighting, photoUrl: String?, onOpen: () -> Unit, onViewPhoto: () -> Unit, onRetake: () -> Unit) {
     val status = s.row.status
-    SectionCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            LeafThumb(44)
-            Column(Modifier.weight(1f)) {
-                Text(sightingTitle(s), fontWeight = FontWeight.SemiBold)
-                Text(s.row.apiSpecies ?: "Waiting for an expert", fontStyle = FontStyle.Italic,
-                    color = NunuColors.TextSecondary, fontSize = 13.sp)
-                Text(s.row.createdAt.take(10), color = NunuColors.TextSecondary, fontSize = 12.sp)
+    SectionCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open details", onClick = onOpen)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.m), verticalAlignment = Alignment.Top) {
+            PhotoThumb(photoUrl, "Plant photo", onOpen = onViewPhoto, modifier = Modifier.size(72.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(NunuSpace.xs)) {
+                Text(sightingTitle(s), style = NunuType.bodyStrong)
+                Text(s.row.apiSpecies ?: "No AI guess", style = NunuType.small, fontStyle = FontStyle.Italic,
+                    color = NunuColors.TextSecondary)
+                Text(s.row.createdAt.take(10), style = NunuType.small, color = NunuColors.TextSecondary)
+                StatusChip(status, s.row.isWild)
             }
-            StatusChip(status)
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = NunuColors.TextSecondary)
         }
         s.feedback?.let {
             // After a retake the sighting is pending again, so the old reason is only history.
             val label = if (status == STATUS_PENDING) "Earlier note" else "Expert"
-            Text("$label: $it", color = feedbackColor(status), fontSize = 13.sp)
+            Text("$label: $it", color = feedbackColor(status), style = NunuType.small)
         }
         if (status == STATUS_RETAKE) {
-            SecondaryButton("Retake photo", onClick = onRetake)
-        }
-        if (status == STATUS_PENDING) {
-            TextButton(onClick = onWithdraw) { Text("Withdraw", color = NunuColors.Danger) }
+            SecondaryButton("Retake photos", onClick = onRetake)
         }
     }
 }
