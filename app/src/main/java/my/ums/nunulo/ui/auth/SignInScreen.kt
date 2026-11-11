@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui.auth
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.components.PasswordField
+import my.ums.nunulo.ui.components.FormField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,27 +40,18 @@ fun SignInScreen(vm: SignInViewModel, onSignedIn: () -> Unit, onBack: () -> Unit
         ScreenHeader(if (vm.isRegister) "Create account" else "Welcome back", onBack = onBack)
         Text(
             "Sign in to log sightings and earn points. You can browse the library without an account.",
-            color = NunuColors.TextSecondary, fontSize = 15.sp,
+            color = NunuColors.TextSecondary, style = NunuType.body,
         )
+        // Each field shows its own error directly underneath (see FormField).
+        val errors = vm.fieldErrors
         if (vm.isRegister) {
-            OutlinedTextField(
-                vm.displayName, { vm.displayName = it }, label = { Text("Your name") },
-                singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
+            FormField(vm.displayName, { vm.displayName = it }, "Your name", errors.name)
         }
-        OutlinedTextField(
-            vm.email, { vm.email = it }, label = { Text("Email") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
-        )
-        // Dots instead of letters, and a password keyboard (no suggestions / autocorrect).
-        OutlinedTextField(
-            vm.password, { vm.password = it }, label = { Text("Password") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
-        )
+        FormField(vm.email, { vm.email = it }, "Email", errors.email, KeyboardType.Email)
+        PasswordField(vm.password, { vm.password = it }, "Password", errors.password)
 
-        vm.error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
-        vm.info?.let { Text(it, color = NunuColors.Success, fontSize = 14.sp) }
+        vm.error?.let { Text(it, color = NunuColors.Danger, style = NunuType.body) }
+        vm.info?.let { Text(it, color = NunuColors.Success, style = NunuType.body) }
 
         PrimaryButton(
             text = when {
@@ -70,11 +64,11 @@ fun SignInScreen(vm: SignInViewModel, onSignedIn: () -> Unit, onBack: () -> Unit
         )
         if (!vm.isRegister) {
             TextButton(onClick = vm::forgotPassword, enabled = !vm.busy, modifier = Modifier.fillMaxWidth()) {
-                Text("Forgot password?")
+                Text("Forgot password?", style = NunuType.body)
             }
         }
         TextButton(onClick = vm::toggleMode, modifier = Modifier.fillMaxWidth()) {
-            Text(if (vm.isRegister) "I already have an account" else "Create an account")
+            Text(if (vm.isRegister) "I already have an account" else "Create an account", style = NunuType.body)
         }
         Callout(
             Icons.Filled.Info, null,

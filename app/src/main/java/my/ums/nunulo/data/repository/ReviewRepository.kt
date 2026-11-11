@@ -1,5 +1,6 @@
 package my.ums.nunulo.data.repository
 
+import my.ums.nunulo.data.remote.ReviewContext
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -47,17 +48,32 @@ class ReviewRepository(private val supabase: SupabaseClient) {
 
     /**
      * Records the decision. [plantId] is the species the expert confirmed (sent as JSON null when there is none);
-     * blank [feedback] is sent as null.
+     * blank [feedback] is sent as null. [isWild] is the expert's wild-or-cultivated judgment for a confirmation
+     * (true puts the sighting on the map); null for a retake or a rejection.
      */
-    suspend fun reviewSighting(id: Long, decision: ReviewDecision, plantId: Long?, feedback: String?): Result<Unit> =
+    suspend fun reviewSighting(
+        id: Long, decision: ReviewDecision, plantId: Long?, feedback: String?, isWild: Boolean?,
+    ): Result<Unit> =
         runCatching {
             supabase.postgrest.rpc("review_sighting", buildJsonObject {
                 put("p_sighting_id", id)
                 put("p_decision", decision.value)
                 put("p_confirmed_plant_id", plantId)
                 put("p_feedback", feedback?.trim()?.takeIf { it.isNotEmpty() })
+                put("p_is_wild", isWild)
             })
         }
+
+    /**
+     * The published records of plant [plantId] compared with sighting [id]: how many there are, the nearest one
+     * and the ones to draw on the evidence map. With a null [plantId] the server uses the sighting's own plant.
+     */
+    suspend fun reviewContext(id: Long, plantId: Long?): Result<ReviewContext> = runCatching {
+        supabase.postgrest.rpc("sighting_review_context", buildJsonObject {
+            put("p_sighting_id", id)
+            put("p_plant_id", plantId)
+        }).decodeAs<ReviewContext>()
+    }
 
     suspend fun pendingNames(): Result<List<NameVariantRow>> = runCatching {
         supabase.from("name_variants").select {

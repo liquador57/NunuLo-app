@@ -1,5 +1,12 @@
 # NunuLo test cases
 
+**Summary (11 Nov 2026, v2.0.0):** 125 unit tests, 125 pass (`./gradlew.bat :app:testDebugUnitTest`). 16 server
+unit tests, 16 pass (`node --test supabase/functions/identify/gate.test.ts supabase/functions/import-gbif/gbif.test.ts`).
+Security suites against the live project: `pentest.sql` 89 cases, `pentest_v2_expert.sql` 16 cases,
+`pentest_v2_map.sql` 16 cases; all as expected except C37, which depends on the live data (the test citizen has
+already bookmarked that plant, so the insert is refused as a duplicate, not as an attack). Android lint: 0 errors.
+The version 2.0.0 cases are in the section at the end of this file. The older summary below is kept for history.
+
 **Summary (28 Oct 2026, v1.1.0):** 26 unit tests, 26 pass. Security suite `pentest.sql`: 60 cases, 58 as expected;
 C22 and E1 depend on the live data (see notes). Functional cases: 18 of 48 pass; 30 are still open, and they are the ones
 that need a signed-in account on the emulator (or Firebase for push).
@@ -181,3 +188,61 @@ Run as the admin, expert and citizen test accounts inside rolled-back transactio
 | C46 | Citizen calls the expert-alert trigger function directly | Blocked | BLOCKED: permission denied for function notify_experts_new_sighting | Pass |
 | C5 | Citizen inserts a sighting (triggers must still fire) | pending | RESULT pending | Pass |
 | A10, A12, V1 | Guest map, public local names and library still work | unchanged | 3 decimals / consent respected / 24 plants visible | Pass |
+
+## Version 2.0.0 (11 Nov 2026)
+
+### Non-plant gate
+
+Unit tests: `gate.test.ts` (server) and `IdentifyGateTest`, `IdentifyStateTest` (app).
+
+| ID | Steps | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|
+| TC-GATE-01 | Server test: plant score 0.49 | Outcome `not_plant`, no suggestions returned | As expected | Pass |
+| TC-GATE-02 | Server test: plant score 0.50, best match 0.19 | Outcome `unsure`, no suggestions returned | As expected | Pass |
+| TC-GATE-03 | Server test: plant score 0.50, best match 0.20 | Outcome `identified` | As expected | Pass |
+| TC-GATE-04 | pentest G1: a citizen whose last photo was gated tries to log a sighting with an AI species | The species is stored as null | RESULT null | Pass |
+| TC-GATE-05 | pentest G2: a citizen tries to rewrite their identify record to "identified" | 0 rows changed | CHANGED 0 | Pass |
+| TC-GATE-06 | **Photo set, on a phone:** 10 photos that are not plants (microphone, face, chair, phone, food, wall, pet, car, page of text, hand) | 10 of 10 show "This doesn't look like a plant" and no species | | Not run yet |
+| TC-GATE-07 | **Photo set, on a phone:** 10 plant photos, at least 5 of library plants | None is refused as "not a plant" | | Not run yet |
+
+For TC-GATE-06 and 07, read the outcomes back with:
+`select id, created_at, is_plant, outcome from public.identify_requests order by created_at desc limit 20;`
+Twenty photos use one account's daily limit, so use two accounts. Thresholds: `PLANT_THRESHOLD = 0.5`,
+`MIN_CONFIDENCE = 0.2` in `supabase/functions/identify/gate.ts`.
+
+### Credentialed expert (`pentest_v2_expert.sql`, cases V1 to V11)
+
+| ID | Rule | Result |
+|---|---|---|
+| TC-EXP-01 | A citizen can apply once; they cannot approve themselves or read other people's applications | Pass (V cases; C49) |
+| TC-EXP-02 | An admin cannot make someone an expert without an approved application | Pass (X20 BLOCKED) |
+| TC-EXP-03 | Approving needs a note on how the credentials were checked | Pass |
+| TC-EXP-04 | An admin cannot review a sighting, approve a local name or label a claim | Pass (E1, E2 BLOCKED: Only a credentialed expert can review sightings) |
+| TC-EXP-05 | A revoked expert is refused by the next review | Pass |
+| TC-EXP-06 | Only a credentialed expert can sign off a library entry; editing the entry clears the sign-off | Pass |
+| TC-EXP-07 | The reviewer's name leaves the database only as the byline; the demo account reads "Demo expert (placeholder account)" | Pass (C47, C48, A15; read back live) |
+| TC-EXP-08 | On a phone: apply as a citizen, approve as admin, the user's bottom bar gains Review after the profile reloads | Not run yet |
+
+### Real-location map (`pentest_v2_map.sql`, cases M1 to M9b)
+
+| ID | Rule | Result |
+|---|---|---|
+| TC-MAP-01 | Published records are readable by guests; only an admin (through the import) can write them | Pass |
+| TC-MAP-02 | "Confirm · wild" is refused without a captured location or without a surroundings photo | Pass |
+| TC-MAP-03 | A sighting confirmed as cultivated is not returned by `public_sightings` and earns no points | Pass |
+| TC-MAP-04 | A gallery sighting is stored with no latitude or longitude, whatever the app sends | Pass |
+| TC-MAP-05 | Emulator, guest: the map draws 427 squares; tapping one shows the specimen, year, place and "Open the record" | Pass (`docs/evidence/ux/map-two-layers.png`, `map-record-card.png`) |
+| TC-MAP-06 | Emulator, guest: "See it on the map" on Botu opens the map filtered to Botu (26 records) | Pass (`docs/evidence/ux/map-filtered-from-profile.png`) |
+| TC-MAP-07 | On a phone: log a camera sighting of a wild library plant and one of a garden plant; the expert confirms the first as wild and the second as cultivated | First has a pin with "Confirmed by ...", +50 points; second has no pin, points unchanged. Not run yet |
+| TC-MAP-08 | On a phone, as admin: Admin → Library → "Fetch herbarium records (GBIF)" | Reports the records found and adds none twice. Not run yet (the first load was done in SQL with the same rules) |
+
+### Interface
+
+| ID | Steps | Expected | Actual | Pass/Fail |
+|---|---|---|---|---|
+| TC-UX-01 | Sign in with both fields empty | An error under each field; nothing is sent | As expected (`signin-field-errors.png`) | Pass |
+| TC-UX-02 | Largest system font: Home, Library, Plant profile, Map, Sign in | No clipped text; buttons still reachable | As expected | Pass |
+| TC-UX-03 | Plant profile order | Review status, then Safety, then Traditional use | As expected (`profile-safety-first.png`) | Pass |
+| TC-UX-04 | Search the UI code for text under 13 sp and tap targets under 48 dp | No hits | No hits | Pass |
+| TC-UX-05 | Android lint | 0 errors | 0 errors, 24 warnings (newer library versions available) | Pass |
+| TC-UX-06 | On a phone, each role: walk the main tasks (scan and log; review; approve an expert; edit a plant and leave without saving) | Each destructive step asks first; each list shows loading, empty or error | | Not run yet |

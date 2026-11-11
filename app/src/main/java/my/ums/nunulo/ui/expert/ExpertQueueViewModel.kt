@@ -39,8 +39,17 @@ class ExpertQueueViewModel(
     /** Library plants by id, used to show a plant's name instead of its number. */
     var plants by mutableStateOf<Map<Long, PlantEntity>>(emptyMap())
         private set
+    /** Plant id → how many published records it has, for the flag count on each sighting card. */
+    var recordCounts by mutableStateOf<Map<Long, Int>>(emptyMap())
+        private set
     var error by mutableStateOf<String?>(null)
         private set
+
+    /**
+     * How many warnings sighting [s] has, from what is known without asking the server about each one: the
+     * distance to the nearest record is only worked out when the sighting is opened.
+     */
+    fun flagCount(s: SightingRow): Int = reviewFlags(s, null, s.plantId?.let { recordCounts[it] } ?: 0).size
 
     /**
      * Loads all three lists. Each list falls back to empty on its own, so one failed request still shows the
@@ -49,6 +58,7 @@ class ExpertQueueViewModel(
     fun load() {
         viewModelScope.launch {
             plants = library.plantsById()
+            recordCounts = library.referenceCounts()
             val sightingsResult = reviews.pendingSightings()
             val namesResult = reviews.pendingNames()
             val claimsResult = reviews.unlabelledClaims()

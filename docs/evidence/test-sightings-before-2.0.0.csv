@@ -1,0 +1,13 @@
+id,user_id,plant_id,latitude,longitude,location_name,blur_location,image_path,api_species,api_confidence,status,created_at,is_wild,photo_source,location_source,context_image_path
+8,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,5.717100,116.402198,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793080714422.jpg,"Etlingera coccinea",92.00,rejected,2026-10-27 05:58:35.675341+00,,,,
+9,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,5.717100,116.402198,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793080744244.jpg,"Etlingera coccinea",92.00,rejected,2026-10-27 05:59:05.254723+00,,,,
+10,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,5.717100,116.402198,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793087867415.jpg,"",,rejected,2026-10-27 07:57:59.590327+00,,,,
+11,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,3,6.031778,116.158962,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793097608879.jpg,"Orthosiphon aristatus",99.00,confirmed,2026-10-27 10:40:07.910156+00,,,,
+22,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,6.034590,116.118008,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_22_retake_1793325702338.jpg,"Aloe vera",98.46,pending,2026-10-28 06:52:58.936162+00,,,,
+47,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,5.717100,116.402198,"",t,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793325646135.jpg,"Aloe vera",99.00,pending,2026-10-30 02:01:27.533258+00,,,,
+48,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,3,5.717100,116.402198,"",t,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793325686340.jpg,"Orthosiphon aristatus",99.00,confirmed,2026-10-30 02:02:07.357312+00,,,,
+81,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,6.042112,116.166914,"",t,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793851234393.jpg,"Annona muricata",99.00,pending,2026-11-05 04:00:36.780736+00,,,,
+82,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,6.042388,116.166959,"",t,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793851350339.jpg,"Dypsis lutescens",63.43,rejected,2026-11-05 04:02:30.492732+00,,,,
+83,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,6.036645,116.122057,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793859727620.jpg,"Hydrocotyle verticillata",90.92,pending,2026-11-05 06:22:06.992882+00,,,,
+84,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,19,6.036643,116.122051,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793859855228.jpg,"Hibiscus rosa-sinensis",97.73,confirmed,2026-11-05 06:24:14.510522+00,,,,
+85,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd,,6.036612,116.122024,"",f,3c6ff016-a3b0-4503-a466-fa3b8c7acfbd/sighting_1793866228859.jpg,"Chrysopogon zizanioides",4.42,pending,2026-11-05 08:10:28.092094+00,,,,

@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.admin
 
+import my.ums.nunulo.ui.theme.NunuType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ fun LazyListScope.analyticsTab(a: AnalyticsDto?) {
                 "${a.confirmedOutsideLibrary} confirmed outside the library", Modifier.weight(1f))
         }
     }
+    item { GateCard(a.identifyGate) }
     item {
         Bars("Sightings by status", listOf(
             "Pending" to (a.byStatus["pending"] ?: 0),
@@ -79,9 +81,31 @@ fun LazyListScope.analyticsTab(a: AnalyticsDto?) {
 @Composable
 private fun StatTile(label: String, value: String, detail: String, modifier: Modifier = Modifier) {
     SectionCard(modifier) {
-        Text(label, color = NunuColors.TextSecondary, fontSize = 12.sp)
+        Text(label, style = NunuType.small, color = NunuColors.TextSecondary)
         Text(value, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(detail, color = NunuColors.TextSecondary, fontSize = 11.sp)
+        Text(detail, style = NunuType.small, color = NunuColors.TextSecondary)
+    }
+}
+
+/**
+ * "Photos the AI refused": how many identification requests were stopped by the server's gate because the photo
+ * was not a plant, or was a plant too unclear to name. This is the evidence that a photo of, say, a microphone
+ * gets no species. Requests made before the gate existed have no outcome and are not counted.
+ */
+@Composable
+private fun GateCard(gate: Map<String, Int>) {
+    val notPlant = gate["not_plant"] ?: 0
+    val unsure = gate["unsure"] ?: 0
+    val identified = gate["identified"] ?: 0
+    val total = notPlant + unsure + identified
+    SectionCard {
+        Text("Photos the AI refused", fontWeight = FontWeight.SemiBold)
+        if (total == 0) {
+            Text("No identifications recorded yet.", style = NunuType.small, color = NunuColors.TextSecondary)
+        } else {
+            Text("${notPlant + unsure} of $total photos got no species", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("$notPlant not a plant · $unsure too unclear to name · $identified identified", style = NunuType.body)
+        }
     }
 }
 

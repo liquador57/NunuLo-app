@@ -15,3 +15,13 @@ fun validateDisplayName(raw: String): String? {
         else -> null
     }
 }
+
+/** One or two capital letters for the profile circle: first letters of the first and last word of [name]. */
+fun initialsOf(name: String): String {
+    val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return when (words.size) {
+        0 -> "?"
+        1 -> words[0].take(1).uppercase()
+        else -> (words.first().take(1) + words.last().take(1)).uppercase()
+    }
+}

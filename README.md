@@ -1,16 +1,18 @@
 # NunuLo (Android)
 
-A cited, offline field guide to Sabah's medicinal plants, with community sightings checked by experts.
+A cited, offline field guide to Sabah's medicinal plants, with community sightings checked by credentialed
+experts and a map of where each herb really grows (published herbarium records and expert-confirmed wild sightings).
 Final Year Project, Universiti Malaysia Sabah.
 
 ## Stack
 - Kotlin, Jetpack Compose, MVVM (Android Studio, AGP 9.1, Gradle 9.3)
 - Room (SQLite): offline copy of the verified library
 - Supabase: Auth, Postgres database (with row-level security), photo storage
-- Supabase Edge Functions: `identify` (calls Plant.id v3 with a server-side key, 20/day per user), `delete-account`,
-  `plant-id-usage` (admin credit balance) and `send-push` (push notifications)
+- Supabase Edge Functions: `identify` (calls Plant.id v3 with a server-side key, 20/day per user, and refuses photos
+  that are not plants), `import-gbif` (admin: herbarium records from GBIF), `delete-account`, `plant-id-usage`
+  (admin credit balance) and `send-push` (push notifications)
 - Firebase Cloud Messaging: push notifications only (Supabase stays the backend)
-- osmdroid (OpenStreetMap): sightings map, no API key needed
+- osmdroid (OpenStreetMap): the map, no API key needed
 - Google Play Services Location: GPS for sightings
 
 ## Setup
@@ -44,11 +46,13 @@ app/src/main/java/my/ums/nunulo/
   ui/                      Compose screens + ViewModels, one folder per feature
   work/, push/             background upload (WorkManager), push notifications (FCM)
 supabase/functions/        Edge Function source (deployed copies)
-supabase/migrations/       SQL applied in Iterations 3-5 (change history)
+supabase/migrations/       SQL applied in Iterations 3-6 (change history)
 supabase/schema.sql        full database snapshot; run it alone to rebuild the backend
 ```
 How the code fits together, design trade-offs and "what if" answers: `docs/CODE-GUIDE.md`.
 The backend (tables, security rules, server functions): `docs/backend-guide.md`.
+What version 2.0.0 changed and its honest limits: the first section of `docs/features.md`.
+The interface and Nielsen's heuristics: `docs/ux-heuristics.md`.
 
 ## Backend (Supabase project "NunuLo", region ap-southeast-1)
 - Library tables: `verified_plants`, `source_citations`, `plant_citations`, `look_alikes` (public read, admin write)
@@ -60,9 +64,14 @@ The backend (tables, security rules, server functions): `docs/backend-guide.md`.
   `my_progress`, `use_identify_quota`, `delete_plant`, `delete_citation`, `withdraw_sighting`, `public_name_variants`
   (approved local names; the person who shared one only with consent), `admin_analytics`, `register_device_token`
 - Storage buckets: `sighting-photos` (private, per-user folders), `plant-images` (public)
-- Points rules live in the database: +10 when a sighting is submitted (max 10 per day), +50 when an expert confirms it.
+- Version 2.0.0: `expert_profiles` (credentials and approval), `reference_localities` (published records), and the
+  functions `submit_expert_application`, `decide_expert_application`, `admin_enter_expert`, `sign_off_plant`,
+  `sighting_review_context`, `public_reference_localities`, `public_plant_reviews`, `my_sighting_reviews`
+- Points rules live in the database: +10 when a sighting is submitted (max 10 per day), +50 when an expert confirms it
+  as growing wild, 0 when it is confirmed as cultivated, −10 when it is rejected.
 
-The library has 24 cited plants (none marked sample). Each has `ailment_tags` for the library's "Used for" filter.
+The library has 24 cited plants (none marked sample). No entry has been signed off by a real expert yet; each
+reads "Cited · awaiting expert review" until one does. Each has `ailment_tags` for the library's "Used for" filter.
 
 ## Iterations
 1. **Done:** consent, sign-in with roles from the database, offline library + search, plant profile with warnings, look-alikes and citations, camera/gallery + GPS, Plant.id, library matching and "not documented" result.
@@ -73,14 +82,21 @@ The library has 24 cited plants (none marked sample). Each has `ailment_tags` fo
    with sync), library filters (type, part used, ailment) and approved local names, admin analytics (review turnaround,
    AI-vs-expert agreement), expert alerts and FCM push, unread badges.
 5. **Done (v1.2.0):** readability release: same behaviour, simpler and commented code, code guide and backend guide.
+6. **Done (v2.0.0):** the examiners' four points: a non-plant photo returns no species; only a credentialed expert
+   reviews (admins cannot); the map shows published herbarium records and expert-confirmed wild sightings; every
+   screen rebuilt on Nielsen's heuristics.
 
 ## Tests
-- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (name matching, filters, bookmark sync rules, validation, analytics).
-- Security tests: run `supabase/tests/pentest.sql` in the Supabase SQL editor.
+- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (125 tests: matching, filters, sync, validation, the gate, capture,
+  log steps, review flags, roles and tabs).
+- Server unit tests: `node --test supabase/functions/identify/gate.test.ts supabase/functions/import-gbif/gbif.test.ts`.
+- Security tests: run `supabase/tests/pentest.sql`, `pentest_v2_expert.sql` and `pentest_v2_map.sql` in the Supabase SQL editor.
 - Functional test cases and results: `docs/test-cases.md`.
 
 ## Testing the roles
-New accounts are always citizens. To test the expert and admin screens, an existing admin changes the role
-in **Me → Admin → User roles** (citizen ↔ expert only; nobody changes their own role). Admins can only be made in the
+New accounts are always citizens. To make an expert, the user applies in **Me → Apply to review as an expert** (or an
+admin uses **Admin → Experts → Add an expert**), and an admin approves the application with a note on how the
+credentials were checked. For a presentation without a real expert, tick "Demo placeholder account": that account
+is shown everywhere as "Demo expert (placeholder account)". Nobody changes their own role. Admins can only be made in the
 Supabase SQL editor:
 `update profiles set role = 'admin' where id = (select id from auth.users where email = 'you@example.com');`

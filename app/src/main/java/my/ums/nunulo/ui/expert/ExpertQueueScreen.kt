@@ -1,5 +1,9 @@
 package my.ums.nunulo.ui.expert
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.components.Callout
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -41,9 +45,13 @@ import my.ums.nunulo.ui.theme.NunuColors
 private const val KIND_NAME = "name"
 private const val KIND_CLAIM = "claim"
 
-/** The review queue screen. Tapping a sighting calls [onOpenSighting] with its server id. */
+/**
+ * The review queue screen. Tapping a sighting calls [onOpenSighting] with its server id.
+ * [canReview] is false for an admin: they can see what is waiting, but only a credentialed expert decides
+ * (the server refuses anyone else, so hiding the buttons is only to avoid a pointless error).
+ */
 @Composable
-fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighting: (Long) -> Unit) {
+fun ExpertQueueScreen(vm: ExpertQueueViewModel, canReview: Boolean, onBack: () -> Unit, onOpenSighting: (Long) -> Unit) {
     // Which item (kind, id) the expert asked to delete; non-null means the confirm dialog is open.
     var toDelete by remember { mutableStateOf<Pair<String, Long>?>(null) }
     toDelete?.let { (kind, id) ->
@@ -71,7 +79,17 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighti
         }
         vm.error?.let { item { Text(it, color = NunuColors.Danger) } }
         // ReviewRepository already filters the expert's own submissions out of all three lists.
-        item { Text("You cannot review your own submissions.", color = NunuColors.TextSecondary, fontSize = 12.sp) }
+        if (canReview) {
+            item { Text("You cannot review your own submissions.", style = NunuType.small, color = NunuColors.TextSecondary) }
+        } else {
+            item {
+                Callout(
+                    Icons.Filled.Lock, "Only a credentialed expert can review",
+                    "You can see what is waiting, but the decisions belong to the experts.",
+                    NunuColors.InfoSoft, NunuColors.Info,
+                )
+            }
+        }
 
         when (vm.tab) {
             QueueTab.SIGHTINGS -> {
@@ -80,9 +98,11 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighti
                     PlantRow(
                         title = s.plantId?.let { vm.plants[it]?.localName } ?: "Not in library",
                         scientificName = s.apiSpecies ?: "Unknown species",
-                        meta = listOfNotNull(s.apiConfidence?.let { "${it.toInt()}%" }, s.locationName, s.createdAt.take(10))
-                            .joinToString(" · "),
-                        onClick = { onOpenSighting(s.id) },
+                        meta = listOfNotNull(
+                            flagText(vm.flagCount(s)), s.apiConfidence?.let { "AI ${it.toInt()}%" }, s.locationName,
+                            s.createdAt.take(10),
+                        ).joinToString(" · "),
+                        onClick = if (canReview) ({ onOpenSighting(s.id) }) else null,
                     )
                 }
             }
@@ -92,6 +112,7 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighti
                     NameVariantCard(
                         name = n,
                         plant = vm.plants[n.plantId],
+                        canReview = canReview,
                         onApprove = { vm.reviewName(n.id, true) },
                         onReject = { vm.reviewName(n.id, false) },
                         onDelete = { toDelete = KIND_NAME to n.id },
@@ -104,6 +125,7 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, onBack: () -> Unit, onOpenSighti
                     ClaimCard(
                         claim = c,
                         plantName = c.plantId?.let { vm.plants[it]?.localName },
+                        canReview = canReview,
                         onNeedsResearch = { vm.labelClaim(c.id, "needs_research") },
                         onReject = { vm.labelClaim(c.id, "rejected") },
                         onDelete = { toDelete = KIND_CLAIM to c.id },
@@ -136,6 +158,13 @@ private fun QueueCounts(sightings: Int, names: Int, claims: Int) {
     Text(line, color = NunuColors.TextSecondary, fontSize = 14.sp)
 }
 
+/** "No flags", "1 flag" or "3 flags": how many things the expert should weigh for a sighting. */
+private fun flagText(count: Int): String = when (count) {
+    0 -> "No flags"
+    1 -> "1 flag"
+    else -> "$count flags"
+}
+
 @Composable
 private fun EmptyText(text: String) {
     Text(text, color = NunuColors.TextSecondary)
@@ -150,6 +179,7 @@ private fun consentText(consentGiven: Boolean): String =
 private fun NameVariantCard(
     name: NameVariantRow,
     plant: PlantEntity?,
+    canReview: Boolean,
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onDelete: () -> Unit,
@@ -163,7 +193,7 @@ private fun NameVariantCard(
                 .joinToString(" · "),
             color = NunuColors.TextSecondary, fontSize = 13.sp,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (canReview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DecisionButton("Approve", NunuColors.Primary, Modifier.weight(1f), onApprove)
             DecisionButton("Reject", NunuColors.Danger, Modifier.weight(1f), onReject)
         }
@@ -176,6 +206,7 @@ private fun NameVariantCard(
 private fun ClaimCard(
     claim: ClaimRow,
     plantName: String?,
+    canReview: Boolean,
     onNeedsResearch: () -> Unit,
     onReject: () -> Unit,
     onDelete: () -> Unit,
@@ -187,8 +218,8 @@ private fun ClaimCard(
                 .joinToString(" · "),
             color = NunuColors.TextSecondary, fontSize = 13.sp,
         )
-        Text("Claims stay labelled and are never shown as advice.", color = NunuColors.Warning, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Claims stay labelled and are never shown as advice.", color = NunuColors.Warning, fontSize = 13.sp)
+        if (canReview) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DecisionButton("Needs research", NunuColors.Warning, Modifier.weight(1f), onNeedsResearch)
             DecisionButton("Reject", NunuColors.Danger, Modifier.weight(1f), onReject)
         }
@@ -203,6 +234,6 @@ internal fun DecisionButton(text: String, color: Color, modifier: Modifier, onCl
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color),
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(48.dp),
     ) { Text(text, fontSize = 14.sp) }
 }

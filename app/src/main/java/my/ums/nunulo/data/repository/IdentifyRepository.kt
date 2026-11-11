@@ -25,6 +25,8 @@ data class IdentifyOutcome(
     val demo: Boolean,
     /** Identifications left today for this user. */
     val remaining: Int?,
+    /** The server gate's decision; [candidates] is empty unless this is [IdentifyKind.IDENTIFIED]. */
+    val kind: IdentifyKind,
 )
 
 /** Thrown before calling the server when the phone has no internet. */
@@ -40,6 +42,8 @@ private data class IdentifyResponse(
     val demo: Boolean = false,
     val remaining: Int? = null,
     @SerialName("is_plant") val isPlant: Double? = null,
+    /** "identified", "not_plant" or "unsure"; missing from the older server version. */
+    val outcome: String? = null,
     val suggestions: List<SuggestionDto> = emptyList(),
 )
 
@@ -70,11 +74,16 @@ class IdentifyRepository(
             throw e
         }
         val body = json.decodeFromString<IdentifyResponse>(response.body<String>())
+        val kind = identifyKindOf(body.outcome, body.suggestions.size)
         IdentifyOutcome(
-            candidates = body.suggestions.map { Candidate(it.name, it.probability) },
+            // A refused photo shows no species, whatever the reply contains.
+            candidates = if (kind == IdentifyKind.IDENTIFIED) {
+                body.suggestions.map { Candidate(it.name, it.probability) }
+            } else emptyList(),
             isPlantProbability = body.isPlant,
             demo = body.demo,
             remaining = body.remaining,
+            kind = kind,
         )
     }
 }

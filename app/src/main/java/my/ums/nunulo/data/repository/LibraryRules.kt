@@ -14,6 +14,19 @@ fun normalizeSpeciesName(raw: String): String =
 fun parseList(csv: String?): List<String> =
     csv.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
+/**
+ * The words for a library entry's review status. [reviewedByLabel] is who signed it off (null = nobody yet).
+ * A sign-off by a demo placeholder account is never called "Expert-reviewed".
+ */
+fun reviewPillText(reviewedByLabel: String?, isDemo: Boolean): String = when {
+    reviewedByLabel == null -> "Cited · awaiting expert review"
+    isDemo -> "Demo review (placeholder)"
+    else -> "Expert-reviewed"
+}
+
+/** True when a real (non-demo) expert has signed the entry off. */
+fun isExpertReviewed(reviewedByLabel: String?, isDemo: Boolean): Boolean = reviewedByLabel != null && !isDemo
+
 /** A queued sighting can be discarded on the phone only before its photo starts uploading. */
 fun canDiscard(item: PendingSightingEntity): Boolean = item.uploadedPath == null
 
@@ -26,11 +39,13 @@ object FieldLimits {
 }
 
 /** The steps of uploading one queued sighting, in order (see SightingRepository.uploadOne). */
-enum class UploadStep { PHOTO, SIGHTING, NAME, CLAIM }
+enum class UploadStep { PHOTO, CONTEXT_PHOTO, SIGHTING, NAME, CLAIM }
 
 /** What is still to do for a queued sighting; finished steps are recorded on the row, so a retry never repeats one. */
 fun remainingUploadSteps(item: PendingSightingEntity): List<UploadStep> = buildList {
     if (item.uploadedPath == null) add(UploadStep.PHOTO)
+    // The surroundings photo (version 2.0.0). A sighting queued by an older app has none and skips this step.
+    if (item.contextPhotoPath != null && item.uploadedContextPath == null) add(UploadStep.CONTEXT_PHOTO)
     if (item.serverSightingId == null) add(UploadStep.SIGHTING)
     if (item.plantId != null && item.localName != null && !item.nameSaved) add(UploadStep.NAME)
     if (item.claimText != null && !item.claimSaved) add(UploadStep.CLAIM)

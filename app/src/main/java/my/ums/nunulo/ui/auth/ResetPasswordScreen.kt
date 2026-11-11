@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.auth
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.components.PasswordField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +34,12 @@ import my.ums.nunulo.ui.theme.NunuColors
 class ResetPasswordViewModel(private val auth: AuthRepository) : ViewModel() {
     var password by mutableStateOf("")
     var confirm by mutableStateOf("")
+    /** Error under the first field (too short) and under the second (does not match). */
+    var passwordError by mutableStateOf<String?>(null)
+        private set
+    var confirmError by mutableStateOf<String?>(null)
+        private set
+    /** A problem that is not about one field (the reset link expired, or no internet). */
     var error by mutableStateOf<String?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -39,12 +47,10 @@ class ResetPasswordViewModel(private val auth: AuthRepository) : ViewModel() {
 
     /** Checks the two fields match and are long enough, then saves the new password with Supabase Auth. */
     fun save(onDone: () -> Unit) {
-        error = when {
-            password.length < MIN_PASSWORD_LENGTH -> "Password must be at least 8 characters."
-            password != confirm -> "The two passwords do not match."
-            else -> null
-        }
-        if (error != null) return
+        passwordError = if (password.length < MIN_PASSWORD_LENGTH) "Use at least $MIN_PASSWORD_LENGTH characters." else null
+        confirmError = if (password != confirm) "This does not match the password above." else null
+        error = null
+        if (passwordError != null || confirmError != null) return
         busy = true
         viewModelScope.launch {
             auth.updatePassword(password)
@@ -63,19 +69,9 @@ fun ResetPasswordScreen(vm: ResetPasswordViewModel, onDone: () -> Unit) {
         modifier = Modifier.fillMaxSize().padding(20.dp),
     ) {
         ScreenHeader("Choose a new password")
-        PasswordField(vm.password, { vm.password = it }, "New password")
-        PasswordField(vm.confirm, { vm.confirm = it }, "Type it again")
-        vm.error?.let { Text(it, color = NunuColors.Danger, fontSize = 14.sp) }
+        PasswordField(vm.password, { vm.password = it }, "New password", vm.passwordError)
+        PasswordField(vm.confirm, { vm.confirm = it }, "Type it again", vm.confirmError)
+        vm.error?.let { Text(it, color = NunuColors.Danger, style = NunuType.body) }
         PrimaryButton(if (vm.busy) "Saving…" else "Save password", onClick = { vm.save(onDone) }, enabled = !vm.busy)
     }
-}
-
-/** Single-line field that hides what is typed and shows a password keyboard. */
-@Composable
-private fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
-    OutlinedTextField(
-        value, onValueChange, label = { Text(label) }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth(),
-    )
 }

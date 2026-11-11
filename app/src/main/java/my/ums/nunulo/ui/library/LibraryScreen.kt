@@ -1,5 +1,10 @@
 package my.ums.nunulo.ui.library
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.theme.MIN_TOUCH
+import androidx.compose.material3.InputChip
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import my.ums.nunulo.data.local.PlantEntity
+import my.ums.nunulo.data.repository.reviewPillText
 import my.ums.nunulo.data.repository.AILMENT_GROUPS
 import my.ums.nunulo.data.repository.CATEGORIES
 import my.ums.nunulo.data.repository.LibraryFilter
@@ -80,6 +86,9 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
                 ChipRow("Used for", AILMENT_GROUPS, filter.ailment) { vm.filter.value = filter.copy(ailment = it) }
             }
         }
+        if (!filter.isEmpty) {
+            item { ActiveFilters(filter, onChange = { vm.filter.value = it }) }
+        }
         item { OfflineCountLine(plants.size) }
         if (plants.isEmpty()) {
             item { EmptyMessage(query, filter, onClearFilters = { vm.filter.value = LibraryFilter() }) }
@@ -96,21 +105,21 @@ private fun RecentSearchesRow(recent: List<String>, onPick: (String) -> Unit, on
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.horizontalScroll(rememberScrollState()),
     ) {
-        Text("Recent:", color = NunuColors.TextSecondary, fontSize = 12.sp)
+        Text("Recent:", style = NunuType.small, color = NunuColors.TextSecondary)
         recent.forEach { r ->
-            AssistChip(onClick = { onPick(r) }, label = { Text(r, fontSize = 12.sp) })
+            AssistChip(onClick = { onPick(r) }, label = { Text(r, style = NunuType.small) }, modifier = Modifier.heightIn(min = MIN_TOUCH))
         }
-        TextButton(onClick = onClear) { Text("Clear", fontSize = 12.sp) }
+        TextButton(onClick = onClear) { Text("Clear", style = NunuType.small) }
     }
 }
 
 @Composable
 private fun OfflineCountLine(count: Int) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(Icons.Filled.CheckCircle, null, tint = NunuColors.Success, modifier = Modifier.size(14.dp))
+        Icon(Icons.Filled.CheckCircle, null, tint = NunuColors.Success, modifier = Modifier.size(16.dp))
         Text(
             "Works offline · $count ${if (count == 1) "plant" else "plants"} shown",
-            color = NunuColors.Success, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            style = NunuType.small, color = NunuColors.Success, fontWeight = FontWeight.Medium,
         )
     }
 }
@@ -140,7 +149,7 @@ private fun LibraryPlantRow(p: PlantEntity, onOpenPlant: (Long) -> Unit) {
     PlantRow(
         title = p.localName,
         scientificName = p.scientificName,
-        meta = listOfNotNull(p.family, if (p.isSample) "Sample entry" else "Cited").joinToString(" · "),
+        meta = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo),
         imageUrl = p.imageUrl,
         onClick = { onOpenPlant(p.id) },
     )
@@ -154,13 +163,42 @@ private fun ChipRow(label: String, options: List<String>, selected: String?, onS
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.horizontalScroll(rememberScrollState()),
     ) {
-        Text(label, color = NunuColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.width(64.dp))
+        Text(label, style = NunuType.small, color = NunuColors.TextSecondary, modifier = Modifier.width(72.dp))
         options.forEach { o ->
             FilterChip(
                 selected = o == selected,
                 onClick = { onSelect(if (o == selected) null else o) },
-                label = { Text(o, fontSize = 12.sp) },
+                label = { Text(o, style = NunuType.small) },
+                modifier = Modifier.heightIn(min = MIN_TOUCH),
             )
         }
     }
+}
+
+/**
+ * The filters that are on, each as a chip with an "x" to remove it, and one "Clear all". The user can always see
+ * why the list is short and undo it in one tap (Nielsen heuristics 1 and 3).
+ */
+@Composable
+private fun ActiveFilters(filter: LibraryFilter, onChange: (LibraryFilter) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+    ) {
+        Text("Showing:", style = NunuType.small, color = NunuColors.TextSecondary)
+        filter.category?.let { RemovableChip(it) { onChange(filter.copy(category = null)) } }
+        filter.part?.let { RemovableChip(it) { onChange(filter.copy(part = null)) } }
+        filter.ailment?.let { RemovableChip(it) { onChange(filter.copy(ailment = null)) } }
+        TextButton(onClick = { onChange(LibraryFilter()) }) { Text("Clear all", style = NunuType.small) }
+    }
+}
+
+@Composable
+private fun RemovableChip(text: String, onRemove: () -> Unit) {
+    InputChip(
+        selected = true, onClick = onRemove, label = { Text(text, style = NunuType.small) },
+        trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Remove filter $text", modifier = Modifier.size(18.dp)) },
+        modifier = Modifier.heightIn(min = MIN_TOUCH),
+    )
 }

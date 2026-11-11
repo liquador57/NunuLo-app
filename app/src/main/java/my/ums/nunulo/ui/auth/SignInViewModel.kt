@@ -14,8 +14,24 @@ import my.ums.nunulo.data.repository.AuthRepository
 /** Minimum password length, checked in the app before asking Supabase (also used by ResetPasswordViewModel). */
 internal const val MIN_PASSWORD_LENGTH = 8
 
+/** The message for each sign-in field that is wrong; null means that field is fine. */
+data class SignInErrors(val name: String? = null, val email: String? = null, val password: String? = null) {
+    val none get() = name == null && email == null && password == null
+}
+
 /**
- * ViewModel for [SignInScreen]. [error] and [info] are the red / green messages under the form;
+ * Checks the sign-in form and reports every wrong field at once, so the user can fix them in one go.
+ * A name is only needed when creating an account ([isRegister]).
+ */
+fun signInErrors(isRegister: Boolean, name: String, email: String, password: String) = SignInErrors(
+    name = if (isRegister && name.isBlank()) "Enter your name." else null,
+    email = if (!email.contains('@')) "Enter a valid email address, like name@example.com." else null,
+    password = if (password.length < MIN_PASSWORD_LENGTH) "Use at least $MIN_PASSWORD_LENGTH characters." else null,
+)
+
+/**
+ * ViewModel for [SignInScreen]. [fieldErrors] are shown beside the fields; [error] and [info] are the red / green
+ * messages under the form (for problems that are not about one field, such as a wrong password);
  * only this class can change them (`private set`).
  */
 class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
@@ -25,6 +41,8 @@ class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
     var password by mutableStateOf("")
     var busy by mutableStateOf(false)
         private set
+    var fieldErrors by mutableStateOf(SignInErrors())
+        private set
     var error by mutableStateOf<String?>(null)
         private set
     var info by mutableStateOf<String?>(null)
@@ -33,6 +51,7 @@ class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
     /** Switches between "Sign in" and "Create account" and clears old messages. */
     fun toggleMode() {
         isRegister = !isRegister
+        fieldErrors = SignInErrors()
         error = null
         info = null
     }
@@ -42,9 +61,9 @@ class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
      * signed in; a new account that still needs email confirmation shows an info message instead.
      */
     fun submit(onSignedIn: () -> Unit) {
-        val validationError = validate()
-        error = validationError
-        if (validationError != null) return
+        fieldErrors = signInErrors(isRegister, displayName, email, password)
+        error = null
+        if (!fieldErrors.none) return
         busy = true
         info = null
         viewModelScope.launch {
@@ -72,9 +91,10 @@ class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
     fun forgotPassword() {
         info = null
         if (!email.contains('@')) {
-            error = "Enter your email above first, then tap \"Forgot password\"."
+            fieldErrors = SignInErrors(email = "Enter your email here first, then tap \"Forgot password\".")
             return
         }
+        fieldErrors = SignInErrors()
         error = null
         busy = true
         viewModelScope.launch {
@@ -83,14 +103,6 @@ class SignInViewModel(private val auth: AuthRepository) : ViewModel() {
                 .onFailure { error = friendly(it) }
             busy = false
         }
-    }
-
-    /** The first problem with the form, or null if it can be sent. */
-    private fun validate(): String? = when {
-        isRegister && displayName.isBlank() -> "Enter your name."
-        !email.contains('@') -> "Enter a valid email address."
-        password.length < MIN_PASSWORD_LENGTH -> "Password must be at least 8 characters."
-        else -> null
     }
 
     /** Turns a Supabase error into a short message the user can act on (raw SDK messages are too technical). */

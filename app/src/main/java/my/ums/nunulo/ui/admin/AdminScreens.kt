@@ -36,11 +36,16 @@ import kotlinx.serialization.json.Json
 import my.ums.nunulo.data.local.PlantEntity
 import my.ums.nunulo.data.remote.AnalyticsDto
 import my.ums.nunulo.data.remote.CitationDto
+import my.ums.nunulo.data.remote.ExpertForm
+import my.ums.nunulo.data.remote.ExpertProfileDto
 import my.ums.nunulo.data.remote.ExportRow
 import my.ums.nunulo.data.remote.NewCitation
 import my.ums.nunulo.data.remote.PlantIdUsage
 import my.ums.nunulo.data.remote.ProfileDto
 import my.ums.nunulo.data.repository.AdminRepository
+import my.ums.nunulo.data.repository.ExpertRepository
+import my.ums.nunulo.data.repository.isExpertReviewed
+import my.ums.nunulo.data.repository.reviewPillText
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.ui.components.PlantRow
 import my.ums.nunulo.ui.components.PrimaryButton
@@ -60,7 +65,7 @@ import my.ums.nunulo.ui.theme.NunuColors
 
 /** The admin home tabs, in the order they are shown. */
 enum class AdminTab(val label: String) {
-    LIBRARY("Library"), ANALYTICS("Analytics"), SOURCES("Sources"), USERS("User roles"), EXPORT("Export")
+    LIBRARY("Library"), EXPERTS("Experts"), SOURCES("Sources"), USERS("User roles"), ANALYTICS("Analytics"), EXPORT("Export")
 }
 
 /** The two roles an admin can move another user between. */
@@ -70,6 +75,7 @@ private val ASSIGNABLE_ROLES = listOf("citizen", "expert")
 class AdminViewModel(
     private val admin: AdminRepository,
     private val library: LibraryRepository,
+    private val experts: ExpertRepository,
     /** The signed-in user; their own role cannot be changed. */
     val myUserId: String? = null,
     /** Admins see every tab. Experts only curate the library (Library and Sources). */
@@ -85,6 +91,35 @@ class AdminViewModel(
         private set
     var analytics by mutableStateOf<AnalyticsDto?>(null)
         private set
+    /** How many published (herbarium) records each plant has on the map, by plant id. */
+    var referenceCounts by mutableStateOf<Map<Long, Int>>(emptyMap())
+        private set
+    /** One line about the last GBIF fetch, or about what is on the map now. */
+    var gbifStatus by mutableStateOf<String?>(null)
+        private set
+    var importingGbif by mutableStateOf(false)
+        private set
+
+    /** Asks the server to fetch herbarium records from GBIF for every plant, then re-syncs the library. */
+    fun importGbif() {
+        if (importingGbif) return
+        viewModelScope.launch {
+            importingGbif = true
+            gbifStatus = "Fetching from GBIF… this can take a minute."
+            admin.importGbif()
+                .onSuccess { r ->
+                    gbifStatus = "Fetched ${r.imported} records for ${r.plants} plants." +
+                        if (r.failed.isEmpty()) "" else " Could not fetch: ${r.failed.joinToString()}. Try again later."
+                }
+                .onFailure { gbifStatus = "Could not reach GBIF. Check your connection and try again." }
+            importingGbif = false
+            load()
+        }
+    }
+
+    /** Every expert application (admins only). */
+    var applications by mutableStateOf<List<ExpertProfileDto>>(emptyList())
+        private set
     var message by mutableStateOf<String?>(null)
         private set
     var credits by mutableStateOf("Checking Plant.id credits…")
@@ -98,10 +133,12 @@ class AdminViewModel(
         viewModelScope.launch {
             library.refresh()
             plants = library.plantsById().values.sortedBy { it.localName }
+            referenceCounts = library.referenceCounts()
             admin.citations().onSuccess { citations = it }
             if (isAdmin) {
                 admin.users().onSuccess { users = it }.onFailure { message = "Could not load users." }
                 admin.analytics().onSuccess { analytics = it }
+                experts.applications().onSuccess { applications = it }
             }
         }
     }
@@ -160,6 +197,30 @@ class AdminViewModel(
         }
     }
 
+    /** Approves or rejects an expert application. [note] records how the credentials were checked. */
+    fun decideExpert(application: ExpertProfileDto, approve: Boolean, note: String) {
+        viewModelScope.launch {
+            experts.decide(application.userId, approve, note)
+                .onSuccess { message = "${application.fullName} was ${if (approve) "approved" else "not approved"}." }
+                .onFailure { e -> message = dbMessage(e, "Could not save the decision. Check your connection.") }
+            load()
+        }
+    }
+
+    /** Enters an expert's details on their behalf; it becomes a waiting application to approve. */
+    fun enterExpert(user: ProfileDto, form: ExpertForm, isDemo: Boolean) {
+        viewModelScope.launch {
+            experts.enterForUser(user.id, form, isDemo)
+                .onSuccess { message = "Saved. Approve it below, with a note on how you checked." }
+                .onFailure { e -> message = dbMessage(e, "Could not save the expert's details.") }
+            load()
+        }
+    }
+
+    /** True when [user] has an approved expert application, so the Expert role can be chosen for them. */
+    fun hasApprovedApplication(user: ProfileDto): Boolean =
+        applications.any { it.userId == user.id && it.status == "approved" }
+
     /** Changes another user's role (admins only; the database also refuses self-changes and admin changes). */
     fun setRole(user: ProfileDto, role: String) {
         viewModelScope.launch {
@@ -172,7 +233,7 @@ class AdminViewModel(
 }
 
 /** The Plant.id balance as one line, e.g. "120 credits left of 200 · 80 used". */
-private fun describeUsage(u: PlantIdUsage): String = when {
+internal fun describeUsage(u: PlantIdUsage): String = when {
     !u.configured -> "No Plant.id key set; identification runs in demo mode."
     u.remaining == null -> "Plant.id key is set, but it did not report a balance."
     else -> {
@@ -199,11 +260,13 @@ private fun describeUsageError(e: Throwable): String {
  */
 private fun toCsv(rows: List<ExportRow>): String {
     fun cell(v: Any?) = v?.toString()?.let { "\"" + it.replace("\"", "\"\"") + "\"" } ?: ""
-    val header = "sighting_id,scientific_name,local_name,latitude,longitude,is_blurred,location_name,api_confidence,confirmed_at"
+    val header = "sighting_id,scientific_name,local_name,latitude,longitude,is_blurred,location_name,api_confidence," +
+        "is_wild,location_source,gps_accuracy_m,confirmed_by,confirmed_at"
     val lines = rows.map {
         listOf(
             it.sightingId, it.scientificName, it.localName, it.latitude, it.longitude, it.isBlurred,
-            it.locationName, it.apiConfidence, it.confirmedAt,
+            it.locationName, it.apiConfidence, it.isWild, it.locationSource, it.gpsAccuracyM, it.confirmedBy,
+            it.confirmedAt,
         ).joinToString(",") { v -> cell(v) }
     }
     return (listOf(header) + lines).joinToString("\n")
@@ -221,6 +284,9 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     var editing by remember { mutableStateOf<CitationDto?>(null) }
     var deleting by remember { mutableStateOf<CitationDto?>(null) }
     var roleChange by remember { mutableStateOf<Pair<ProfileDto, String>?>(null) }
+    var onlyAwaitingReview by remember { mutableStateOf(false) }
+    var deciding by remember { mutableStateOf<Pair<ExpertProfileDto, Boolean>?>(null) }
+    var addingExpert by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -232,12 +298,38 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
         if (vm.isAdmin) item { CreditsCard(vm.credits) }
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
         when (vm.tab) {
-            AdminTab.LIBRARY -> libraryTab(vm.plants, onEditPlant, onNewPlant)
+            AdminTab.LIBRARY -> libraryTab(
+                vm, onlyAwaitingReview, onToggleAwaiting = { onlyAwaitingReview = !onlyAwaitingReview },
+                onEditPlant, onNewPlant,
+            )
             AdminTab.ANALYTICS -> analyticsTab(vm.analytics)
             AdminTab.SOURCES -> sourcesTab(vm, onEdit = { editing = it }, onDelete = { deleting = it })
             AdminTab.EXPORT -> exportTab(onExport = { asJson -> vm.export(context, asJson) })
-            AdminTab.USERS -> usersTab(vm.users, vm.myUserId, onRoleChosen = { user, role -> roleChange = user to role })
+            AdminTab.USERS -> usersTab(
+                vm.users, vm.myUserId, canBeExpert = vm::hasApprovedApplication,
+                onRoleChosen = { user, role -> roleChange = user to role },
+            )
+            AdminTab.EXPERTS -> expertsTab(
+                vm.applications,
+                onDecide = { application, approve -> deciding = application to approve },
+                onAdd = { addingExpert = true },
+            )
         }
+    }
+
+    deciding?.let { (application, approve) ->
+        DecideExpertDialog(
+            application, approve,
+            onConfirm = { note -> deciding = null; vm.decideExpert(application, approve, note) },
+            onDismiss = { deciding = null },
+        )
+    }
+    if (addingExpert) {
+        AddExpertDialog(
+            candidates = vm.users.filter { it.role == "citizen" },
+            onSave = { user, form, isDemo -> addingExpert = false; vm.enterExpert(user, form, isDemo) },
+            onDismiss = { addingExpert = false },
+        )
     }
 
     editing?.let { c ->
@@ -285,10 +377,43 @@ private fun CreditsCard(credits: String) {
 }
 
 /** Library tab: an "Add a plant" button and every plant, tap to edit. */
-private fun LazyListScope.libraryTab(plants: List<PlantEntity>, onEditPlant: (Long) -> Unit, onNewPlant: () -> Unit) {
+private fun LazyListScope.libraryTab(
+    vm: AdminViewModel,
+    onlyAwaitingReview: Boolean,
+    onToggleAwaiting: () -> Unit,
+    onEditPlant: (Long) -> Unit,
+    onNewPlant: () -> Unit,
+) {
+    val plants = vm.plants
     item { PrimaryButton("Add a plant", onClick = onNewPlant) }
-    items(plants, key = { it.id }) { p ->
-        PlantRow(p.localName, p.scientificName, if (p.isSample) "Sample entry · tap to edit" else "Tap to edit") {
+    item {
+        // The map's "published records" layer: herbarium specimens from GBIF. Only admins can fetch them.
+        SectionCard {
+            Text("Herbarium records (GBIF)", fontWeight = FontWeight.SemiBold)
+            Text(
+                vm.gbifStatus ?: "${vm.referenceCounts.values.sum()} records for ${vm.referenceCounts.size} plants are on the map.",
+                color = NunuColors.TextSecondary, fontSize = 13.sp,
+            )
+            if (vm.isAdmin) {
+                SecondaryButton(
+                    if (vm.importingGbif) "Fetching…" else "Fetch herbarium records (GBIF)",
+                    onClick = vm::importGbif, enabled = !vm.importingGbif,
+                )
+            }
+        }
+    }
+    // Entries no real expert has signed off yet; the filter lets an expert work through just those.
+    val awaiting = plants.filter { !isExpertReviewed(it.reviewedByLabel, it.reviewIsDemo) }
+    item {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!onlyAwaitingReview, { if (onlyAwaitingReview) onToggleAwaiting() }, label = { Text("All ${plants.size}") })
+            FilterChip(onlyAwaitingReview, { if (!onlyAwaitingReview) onToggleAwaiting() }, label = { Text("Awaiting review ${awaiting.size}") })
+        }
+    }
+    items(if (onlyAwaitingReview) awaiting else plants, key = { it.id }) { p ->
+        val status = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo)
+        val records = vm.referenceCounts[p.id] ?: 0
+        PlantRow(p.localName, p.scientificName, "$records records · $status", imageUrl = p.imageUrl) {
             onEditPlant(p.id)
         }
     }
@@ -314,9 +439,12 @@ private fun LazyListScope.exportTab(onExport: (asJson: Boolean) -> Unit) {
 private fun LazyListScope.usersTab(
     users: List<ProfileDto>,
     myUserId: String?,
+    canBeExpert: (ProfileDto) -> Boolean,
     onRoleChosen: (ProfileDto, String) -> Unit,
 ) {
-    items(users, key = { it.id }) { u -> UserRoleCard(u, isMe = u.id == myUserId, onRoleChosen = onRoleChosen) }
+    items(users, key = { it.id }) { u ->
+        UserRoleCard(u, isMe = u.id == myUserId, canBeExpert = canBeExpert(u), onRoleChosen = onRoleChosen)
+    }
 }
 
 /**
@@ -325,7 +453,7 @@ private fun LazyListScope.usersTab(
  * Tapping a chip only asks for confirmation; the change happens in the dialog.
  */
 @Composable
-private fun UserRoleCard(u: ProfileDto, isMe: Boolean, onRoleChosen: (ProfileDto, String) -> Unit) {
+private fun UserRoleCard(u: ProfileDto, isMe: Boolean, canBeExpert: Boolean, onRoleChosen: (ProfileDto, String) -> Unit) {
     SectionCard {
         Text(u.displayName, fontWeight = FontWeight.SemiBold)
         Text("${u.reputationPoints} points", color = NunuColors.TextSecondary, fontSize = 13.sp)
@@ -338,9 +466,22 @@ private fun UserRoleCard(u: ProfileDto, isMe: Boolean, onRoleChosen: (ProfileDto
                 "Admin · an admin's role cannot be changed in the app.",
                 color = NunuColors.TextSecondary, fontSize = 13.sp,
             )
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ASSIGNABLE_ROLES.forEach { r ->
-                    FilterChip(u.role == r, { if (u.role != r) onRoleChosen(u, r) }, label = { Text(r.capitalised()) })
+            else -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ASSIGNABLE_ROLES.forEach { r ->
+                        // "Expert" can only be chosen for someone whose credentials an admin has approved.
+                        val allowed = r != "expert" || canBeExpert || u.role == "expert"
+                        FilterChip(
+                            u.role == r, { if (u.role != r) onRoleChosen(u, r) },
+                            enabled = allowed, label = { Text(r.capitalised()) },
+                        )
+                    }
+                }
+                if (u.role != "expert" && !canBeExpert) {
+                    Text(
+                        "Needs an approved expert application first (Experts tab).",
+                        color = NunuColors.TextSecondary, fontSize = 13.sp,
+                    )
                 }
             }
         }

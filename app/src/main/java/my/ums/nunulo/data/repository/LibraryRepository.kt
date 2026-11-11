@@ -5,6 +5,7 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import my.ums.nunulo.data.local.CitationEntity
 import my.ums.nunulo.data.local.LibraryDao
 import my.ums.nunulo.data.local.LookAlikeEntity
@@ -12,10 +13,13 @@ import my.ums.nunulo.data.local.NameVariantEntity
 import my.ums.nunulo.data.local.PlantCitation
 import my.ums.nunulo.data.local.PlantCitationEntity
 import my.ums.nunulo.data.local.PlantEntity
+import my.ums.nunulo.data.local.ReferenceLocalityEntity
 import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.data.remote.LookAlikeDto
 import my.ums.nunulo.data.remote.PlantCitationDto
 import my.ums.nunulo.data.remote.PlantDto
+import my.ums.nunulo.data.remote.PlantReviewDto
+import my.ums.nunulo.data.remote.ReferenceLocalityDto
 import my.ums.nunulo.data.remote.PublicNameDto
 
 // Repository layer for the verified plant library: screens observe Room (offline copy) and refresh()
@@ -35,6 +39,8 @@ class LibraryRepository(
     fun lookAlikes(plantId: Long): Flow<List<LookAlikeEntity>> = dao.observeLookAlikes(plantId)
     fun citations(plantId: Long): Flow<List<PlantCitation>> = dao.observeCitations(plantId)
     val plantCount: Flow<Int> = dao.observeCount()
+    /** Library entries with no real expert sign-off yet. */
+    val awaitingReviewCount: Flow<Int> = dao.observeAwaitingReviewCount()
 
     /** Matches a Plant.id species name to a cited library entry (exact species or a listed synonym). */
     suspend fun findMatch(scientificName: String): PlantEntity? =
@@ -53,6 +59,10 @@ class LibraryRepository(
         val citations = supabase.from("source_citations").select().decodeList<CitationDto>()
         val links = supabase.from("plant_citations").select().decodeList<PlantCitationDto>()
         val names = supabase.postgrest.rpc("public_name_variants").decodeList<PublicNameDto>()
+        // Who signed each entry off (only signed-off entries come back), keyed by plant for the merge below.
+        val reviews = supabase.postgrest.rpc("public_plant_reviews").decodeList<PlantReviewDto>().associateBy { it.plantId }
+        // Published records for the map (herbarium specimens), kept on the phone so that layer works offline.
+        val references = supabase.postgrest.rpc("public_reference_localities").decodeList<ReferenceLocalityDto>()
         dao.replaceAll(
             plants = plants.map {
                 PlantEntity(
@@ -62,6 +72,9 @@ class LibraryRepository(
                     illnessTreated = it.illnessTreated, warnings = it.warnings,
                     imageUrl = it.primaryImageUrl, imageCredit = it.imageCredit, synonyms = it.synonyms,
                     isSensitive = it.isSensitive, isSample = it.isSample, ailmentTags = it.ailmentTags,
+                    reviewedByLabel = reviews[it.id]?.reviewedByLabel,
+                    reviewedAt = reviews[it.id]?.reviewedAt,
+                    reviewIsDemo = reviews[it.id]?.isDemo ?: false,
                 )
             },
             lookAlikes = lookAlikes.map { LookAlikeEntity(it.id, it.plantId, it.name, it.isToxic, it.feature) },
@@ -74,6 +87,19 @@ class LibraryRepository(
                 )
             },
         )
+        dao.replaceReferenceLocalities(references.map {
+            ReferenceLocalityEntity(
+                id = it.id, plantId = it.plantId, sourceType = it.sourceType, latitude = it.latitude,
+                longitude = it.longitude, precision = it.precision, localityText = it.localityText,
+                label = it.label, eventYear = it.eventYear, gbifKey = it.gbifKey,
+            )
+        })
         plants.size
     }
+
+    /** Published records for the map: one plant's, or every plant's when [plantId] is null. Works offline. */
+    fun referenceRecords(plantId: Long?): Flow<List<ReferenceLocalityEntity>> = dao.observeReferenceLocalities(plantId)
+
+    /** How many published records each plant has (plant id to count). */
+    suspend fun referenceCounts(): Map<Long, Int> = dao.observeReferenceCounts().first().associate { it.plantId to it.n }
 }

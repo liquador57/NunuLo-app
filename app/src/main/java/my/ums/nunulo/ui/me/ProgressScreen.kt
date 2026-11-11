@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui.me
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.components.StateView
+import my.ums.nunulo.ui.components.LoadState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,22 +69,28 @@ fun ProgressScreen(vm: ProgressViewModel, onBack: () -> Unit) {
         modifier = Modifier.fillMaxSize(),
     ) {
         item { ScreenHeader("Badges and leaderboard", onBack = onBack) }
-        vm.error?.let { item { Text(it, color = NunuColors.Danger, fontSize = 14.sp) } }
-        if (p == null) return@LazyColumn
+        if (p == null) {
+            // Nothing loaded yet: a spinner, or the error with a Retry button.
+            val state: LoadState<Unit> = vm.error?.let { LoadState.Error(it) } ?: LoadState.Loading
+            item { StateView(state, onRetry = vm::load) {} }
+            return@LazyColumn
+        }
+        // A refresh failed but the earlier numbers are still shown.
+        vm.error?.let { item { Text(it, style = NunuType.body, color = NunuColors.Danger) } }
 
         item { PointsCard(p) }
 
-        item { SectionLabel("BADGES") }
+        item { SectionLabel("Badges") }
         items(p.badges, key = { it.id }) { b -> BadgeCard(b, earnedAt = p.earned[b.id]) }
 
-        item { SectionLabel("TOP CONTRIBUTORS · BY POINTS") }
+        item { SectionLabel("Top contributors, by points") }
         item { LeaderboardCard(p) }
     }
 }
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = NunuColors.TextSecondary)
+    Text(text, style = NunuType.heading)
 }
 
 /**
@@ -109,7 +118,10 @@ private fun PointsCard(p: Progress) {
         } else {
             Text("You have every badge. Terima kasih!", fontSize = 13.sp)
         }
-        Text("+10 for each sighting, +50 when an expert confirms it.", color = NunuColors.TextSecondary, fontSize = 12.sp)
+        Text(
+            "+10 for each sighting, +50 when an expert confirms it as growing wild.",
+            style = NunuType.small, color = NunuColors.TextSecondary,
+        )
     }
 }
 
@@ -129,7 +141,7 @@ private fun BadgeCard(badge: BadgeRow, earnedAt: String?) {
                 Text(
                     // take(10) keeps the yyyy-MM-dd part of the timestamp.
                     if (earnedAt != null) "Earned ${earnedAt.take(10)}" else "Unlocks at ${badge.threshold} points",
-                    color = if (earnedAt != null) NunuColors.Success else NunuColors.TextSecondary, fontSize = 12.sp,
+                    color = if (earnedAt != null) NunuColors.Success else NunuColors.TextSecondary, style = NunuType.small,
                 )
             }
         }

@@ -1,5 +1,11 @@
 package my.ums.nunulo.ui.me
 
+import my.ums.nunulo.ui.theme.NunuType
+import my.ums.nunulo.ui.components.StateView
+import my.ums.nunulo.ui.components.LoadState
+import my.ums.nunulo.ui.components.ConfirmDialog
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,7 +54,10 @@ private const val MAX_NOTE_LENGTH = 1000
  * pulls changes when online and sets [offline] if it could not reach the server.
  */
 class SavedViewModel(private val repo: WorkspaceRepository) : ViewModel() {
-    val saved = repo.saved.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** The saved plants from Room; null until Room has answered the first time (shown as "loading"). */
+    val saved: StateFlow<List<SavedPlant>?> =
+        repo.saved.map<List<SavedPlant>, List<SavedPlant>?> { it }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     var offline by mutableStateOf(false)
         private set
 
@@ -68,7 +77,27 @@ fun SavedScreen(vm: SavedViewModel, onBack: () -> Unit, onOpenPlant: (Long) -> U
     val saved by vm.saved.collectAsStateWithLifecycle()
     // The item whose note dialog is open, or null when no dialog is shown.
     var editing by remember { mutableStateOf<SavedPlant?>(null) }
+    // The item the user asked to remove; non-null means the confirm dialog is open.
+    var removing by remember { mutableStateOf<SavedPlant?>(null) }
     LaunchedEffect(Unit) { vm.sync() }
+
+    removing?.let { item ->
+        ConfirmDialog(
+            title = "Remove ${item.plant.localName} from saved?",
+            lossText = if (item.note == null) "The plant stays in the library; only your bookmark is removed."
+            else "Your bookmark and your field note for this plant are deleted. The plant stays in the library.",
+            confirmLabel = "Remove",
+            onConfirm = { vm.remove(item.plant.id); removing = null },
+            onDismiss = { removing = null },
+        )
+    }
+    val state: LoadState<List<SavedPlant>> = saved.let {
+        when {
+            it == null -> LoadState.Loading
+            it.isEmpty() -> LoadState.Empty("Nothing saved yet", "Tap the bookmark on a plant profile to keep it here.")
+            else -> LoadState.Content(it)
+        }
+    }
 
     editing?.let { item ->
         NoteDialog(
@@ -86,21 +115,20 @@ fun SavedScreen(vm: SavedViewModel, onBack: () -> Unit, onOpenPlant: (Long) -> U
         item { ScreenHeader("Saved plants", onBack = onBack) }
         if (vm.offline) {
             item {
-                Text("Offline. Changes are kept on this phone and sync later.", color = NunuColors.TextSecondary, fontSize = 13.sp)
+                Text("Offline. Changes are kept on this phone and sync later.", style = NunuType.small, color = NunuColors.TextSecondary)
             }
         }
-        if (saved.isEmpty()) {
-            item {
-                Text("Nothing saved yet. Tap the bookmark on a plant profile to keep it here.", color = NunuColors.TextSecondary)
+        if (state is LoadState.Content) {
+            items(state.value, key = { it.plant.id }) { s ->
+                SavedPlantCard(
+                    item = s,
+                    onOpen = { onOpenPlant(s.plant.id) },
+                    onEditNote = { editing = s },
+                    onRemove = { removing = s },
+                )
             }
-        }
-        items(saved, key = { it.plant.id }) { s ->
-            SavedPlantCard(
-                item = s,
-                onOpen = { onOpenPlant(s.plant.id) },
-                onEditNote = { editing = s },
-                onRemove = { vm.remove(s.plant.id) },
-            )
+        } else {
+            item { StateView(state) {} }
         }
     }
 }
@@ -111,11 +139,11 @@ private fun SavedPlantCard(item: SavedPlant, onOpen: () -> Unit, onEditNote: () 
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) {
-                    Text(item.plant.localName, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Text(item.plant.localName, style = NunuType.bodyStrong)
                 }
-                Text(item.plant.scientificName, fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary, fontSize = 13.sp)
+                Text(item.plant.scientificName, style = NunuType.small, fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary)
                 Text(
-                    item.note ?: "No note", fontSize = 14.sp,
+                    item.note ?: "No note", style = NunuType.body,
                     color = if (item.note == null) NunuColors.TextSecondary else NunuColors.Text,
                 )
             }

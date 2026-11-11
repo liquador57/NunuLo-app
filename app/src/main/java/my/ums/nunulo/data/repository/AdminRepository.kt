@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import my.ums.nunulo.data.remote.AnalyticsDto
 import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.data.remote.ExportRow
+import my.ums.nunulo.data.remote.GbifImportResult
 import my.ums.nunulo.data.remote.LookAlikeDto
 import my.ums.nunulo.data.remote.NewCitation
 import my.ums.nunulo.data.remote.NewLookAlike
@@ -124,6 +125,15 @@ class AdminRepository(private val supabase: SupabaseClient) {
     suspend fun plantIdUsage(): Result<PlantIdUsage> = runCatching {
         val body = supabase.functions.invoke("plant-id-usage").body<String>()
         json.decodeFromString<PlantIdUsage>(body)
+    }
+
+    /**
+     * Fetches herbarium specimen records from GBIF into the map's "published records" (admins only; the
+     * server does the fetching and writing). [plantId] null means every plant. Safe to run again.
+     */
+    suspend fun importGbif(plantId: Long? = null): Result<GbifImportResult> = runCatching {
+        val body = supabase.functions.invoke("import-gbif", buildJsonObject { put("plant_id", plantId) }).body<String>()
+        json.decodeFromString<GbifImportResult>(body)
     }
 
     suspend fun analytics(): Result<AnalyticsDto> = runCatching {

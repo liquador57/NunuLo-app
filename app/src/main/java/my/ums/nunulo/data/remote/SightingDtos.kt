@@ -17,8 +17,9 @@ data class SightingRow(
     val id: Long,
     @SerialName("user_id") val userId: String,
     @SerialName("plant_id") val plantId: Long? = null,
-    val latitude: Double,
-    val longitude: Double,
+    /** Null when the sighting has no captured location (gallery photo, no GPS fix, or sent by an older app). */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     @SerialName("location_name") val locationName: String? = null,
     @SerialName("blur_location") val blurLocation: Boolean = false,
     @SerialName("image_path") val imagePath: String,
@@ -26,19 +27,40 @@ data class SightingRow(
     @SerialName("api_confidence") val apiConfidence: Double? = null,
     val status: String,
     @SerialName("created_at") val createdAt: String,
+    // --- Capture evidence and the expert's decision (version 2.0.0); all null for older sightings ---
+    /** "camera" or "gallery". */
+    @SerialName("photo_source") val photoSource: String? = null,
+    /** "gps_at_capture" or "none". */
+    @SerialName("location_source") val locationSource: String? = null,
+    @SerialName("gps_accuracy_m") val gpsAccuracyM: Double? = null,
+    @SerialName("captured_at") val capturedAt: String? = null,
+    @SerialName("is_mock_location") val isMockLocation: Boolean? = null,
+    /** The user's answer to "Where is it growing?". */
+    val habitat: String? = null,
+    /** The second, wider photo of the surroundings. */
+    @SerialName("context_image_path") val contextImagePath: String? = null,
+    /** The expert's decision on a confirmed sighting: true = wild (mapped), false = cultivated (not mapped). */
+    @SerialName("is_wild") val isWild: Boolean? = null,
 )
 
 /** Body sent to insert a row in `sightings` (`user_id`, `status` and `created_at` are not sent). No defaults. */
 @Serializable
 data class NewSighting(
     @SerialName("plant_id") val plantId: Long?,
-    val latitude: Double,
-    val longitude: Double,
+    val latitude: Double?,
+    val longitude: Double?,
     @SerialName("location_name") val locationName: String?,
     @SerialName("blur_location") val blurLocation: Boolean,
     @SerialName("image_path") val imagePath: String,
     @SerialName("api_species") val apiSpecies: String?,
     @SerialName("api_confidence") val apiConfidence: Double?,
+    @SerialName("photo_source") val photoSource: String?,
+    @SerialName("location_source") val locationSource: String?,
+    @SerialName("gps_accuracy_m") val gpsAccuracyM: Double?,
+    @SerialName("captured_at") val capturedAt: String?,
+    @SerialName("is_mock_location") val isMockLocation: Boolean?,
+    val habitat: String?,
+    @SerialName("context_image_path") val contextImagePath: String?,
 )
 
 /** One row of the `expert_reviews` table (an expert's decision and feedback on a sighting). */
@@ -48,6 +70,8 @@ data class ReviewRow(
     val decision: String,
     val feedback: String? = null,
     @SerialName("created_at") val createdAt: String,
+    /** The reviewing expert's byline; only filled by the server function `my_sighting_reviews`. */
+    @SerialName("reviewed_by") val reviewedBy: String? = null,
 )
 
 /** One row of the `name_variants` table: a local name suggested by a user, waiting for or past expert review. */
@@ -107,6 +131,8 @@ data class PublicSighting(
     @SerialName("is_blurred") val isBlurred: Boolean,
     @SerialName("location_name") val locationName: String? = null,
     @SerialName("confirmed_at") val confirmedAt: String,
+    /** Who confirmed it, as shown to users (e.g. "Dr Jane Doe, UMS"). */
+    @SerialName("confirmed_by") val confirmedBy: String? = null,
 )
 
 /** One confirmed sighting for the researcher CSV export, from the `export_confirmed_sightings` RPC. */
@@ -115,10 +141,33 @@ data class ExportRow(
     @SerialName("sighting_id") val sightingId: Long,
     @SerialName("scientific_name") val scientificName: String,
     @SerialName("local_name") val localName: String,
-    val latitude: Double,
-    val longitude: Double,
+    /** Null for a confirmed sighting with no captured location. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
     @SerialName("is_blurred") val isBlurred: Boolean,
     @SerialName("location_name") val locationName: String? = null,
     @SerialName("api_confidence") val apiConfidence: Double? = null,
+    /** true = growing wild (on the map), false = cultivated (not mapped). */
+    @SerialName("is_wild") val isWild: Boolean? = null,
+    @SerialName("location_source") val locationSource: String? = null,
+    @SerialName("gps_accuracy_m") val gpsAccuracyM: Double? = null,
+    @SerialName("confirmed_by") val confirmedBy: String? = null,
     @SerialName("confirmed_at") val confirmedAt: String,
+)
+
+/** One published record near a sighting, for the expert's evidence map. */
+@Serializable
+data class NearbyRecord(val latitude: Double, val longitude: Double, val label: String = "")
+
+/**
+ * What the server function `sighting_review_context` returns: the published records of a species compared with
+ * one sighting. [nearestDistanceM] is null when the species has no record or the sighting has no location.
+ */
+@Serializable
+data class ReviewContext(
+    @SerialName("record_count") val recordCount: Int = 0,
+    @SerialName("nearest_distance_m") val nearestDistanceM: Double? = null,
+    @SerialName("nearest_label") val nearestLabel: String? = null,
+    @SerialName("nearest_year") val nearestYear: Int? = null,
+    val nearby: List<NearbyRecord> = emptyList(),
 )

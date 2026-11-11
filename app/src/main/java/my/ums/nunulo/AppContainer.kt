@@ -7,6 +7,7 @@ import my.ums.nunulo.data.remote.createNunuLoSupabase
 import my.ums.nunulo.data.repository.AdminRepository
 import my.ums.nunulo.data.repository.AuthRepository
 import my.ums.nunulo.data.repository.ConsentStore
+import my.ums.nunulo.data.repository.ExpertRepository
 import my.ums.nunulo.data.repository.IdentifyRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.LocationProvider
@@ -39,6 +40,7 @@ class AppContainer(context: Context) {
     val reviewRepository = ReviewRepository(supabase)
     val notificationRepository = NotificationRepository(supabase)
     val adminRepository = AdminRepository(supabase)
+    val expertRepository = ExpertRepository(supabase)
     val mapRepository = MapRepository(supabase)
     val progressRepository = ProgressRepository(supabase)
     val pushRegistrar = PushRegistrar(context, supabase)
@@ -49,6 +51,9 @@ class AppContainer(context: Context) {
 
     /** Set when the app is opened from a password-reset email link. */
     val passwordRecovery = MutableStateFlow(false)
+
+    /** Set by "See it on the map" on a plant profile; the map screen filters to this plant once, then clears it. */
+    val mapFocusPlant = MutableStateFlow<Long?>(null)
 
     /** Hand-off from the identify result to the "Log a sighting" screen. */
     var sightingDraft: SightingDraft? = null
