@@ -2,7 +2,10 @@ package my.ums.nunulo.data.repository
 
 import android.content.Context
 import android.util.Base64
+import android.util.Log
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.exceptions.UnauthorizedRestException
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.call.body
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +32,15 @@ data class IdentifyOutcome(
     val kind: IdentifyKind,
 )
 
+private const val TAG = "NunuLo"
+
 /** Thrown before calling the server when the phone has no internet. */
 class OfflineException : Exception("No internet connection")
 /** Thrown when the server's daily identification limit for this user is used up. */
 class QuotaException(message: String) : Exception(message)
+
+/** The server refused the sign-in token (HTTP 401) even after one refresh: the user must sign in again. */
+class SessionExpiredException : Exception("Session expired")
 
 @Serializable
 private data class IdentifyRequest(val image: String, val latitude: Double?, val longitude: Double?)
@@ -65,9 +73,23 @@ class IdentifyRepository(
     suspend fun identify(photo: File, latitude: Double?, longitude: Double?): Result<IdentifyOutcome> = runCatching {
         if (!context.isOnline()) throw OfflineException()
         val image = withContext(Dispatchers.Default) { Base64.encodeToString(ImageEncoder.jpeg(photo), Base64.NO_WRAP) }
+        val request = IdentifyRequest(image, latitude, longitude)
         val response = try {
-            supabase.functions.invoke("identify", IdentifyRequest(image, latitude, longitude))
+            try {
+                supabase.functions.invoke("identify", request)
+            } catch (e: UnauthorizedRestException) {
+                // The token expired (for example after the phone slept). The 401 comes from the gateway before
+                // Plant.id is called, so refreshing and retrying once cannot spend a second credit.
+                Log.w(TAG, "Identify got 401, refreshing the session and retrying once", e)
+                runCatching { supabase.auth.refreshCurrentSession() }
+                try {
+                    supabase.functions.invoke("identify", request)
+                } catch (again: UnauthorizedRestException) {
+                    throw SessionExpiredException()
+                }
+            }
         } catch (e: Exception) {
+            Log.e(TAG, "Identify failed", e)
             if (e.message.orEmpty().contains("limit", ignoreCase = true)) {
                 throw QuotaException("You have used today's identifications. Try again tomorrow, or search the library.")
             }

@@ -17,6 +17,7 @@ import my.ums.nunulo.data.repository.LocationProvider
 import my.ums.nunulo.data.repository.OfflineException
 import my.ums.nunulo.data.repository.PhotoSource
 import my.ums.nunulo.data.repository.QuotaException
+import my.ums.nunulo.data.repository.SessionExpiredException
 import my.ums.nunulo.data.repository.SightingDraft
 import java.io.File
 
@@ -88,6 +89,13 @@ sealed interface IdentifyState {
     }
 }
 
+/** The message shown when identification fails, chosen from the error (kept separate so it can be unit-tested). */
+internal fun identifyFailureMessage(e: Throwable): String = when (e) {
+    is QuotaException -> e.message.orEmpty()
+    is SessionExpiredException -> "Your sign-in has expired. Sign out and sign in again, then try once more."
+    else -> "Plant.id could not be reached. Check your connection and try again."
+}
+
 /**
  * Which state a finished identification shows. [match] is the library entry for the best candidate and is only
  * looked up for an identified result. Kept outside the ViewModel so it can be unit-tested without coroutines.
@@ -155,10 +163,10 @@ class IdentifyViewModel(
                     _state.value = resultState(photo, geo, outcome, match, source, capturedAt)
                 }
                 .onFailure { e ->
-                    _state.value = when (e) {
-                        is OfflineException -> IdentifyState.Offline(photo, geo, source, capturedAt)
-                        is QuotaException -> IdentifyState.Failed(e.message.orEmpty())
-                        else -> IdentifyState.Failed("Plant.id could not be reached. Check your connection and try again.")
+                    _state.value = if (e is OfflineException) {
+                        IdentifyState.Offline(photo, geo, source, capturedAt)
+                    } else {
+                        IdentifyState.Failed(identifyFailureMessage(e))
                     }
                 }
         }

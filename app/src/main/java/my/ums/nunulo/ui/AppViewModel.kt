@@ -165,8 +165,13 @@ class AppViewModel(
                 _sightingSummary.value = null
                 return@launch
             }
+            // The profile may have failed to load at sign-in (offline, or the server was down). Without it the
+            // role is unknown, so experts and admins would lose their tabs; try again until it loads.
+            if (s.profile == null) {
+                auth.profile().getOrNull()?.let { p -> _session.value = _session.value.copy(profile = p) }
+            }
             notifications.unreadCount().onSuccess { _unread.value = it }
-            val role = s.profile?.role
+            val role = _session.value.profile?.role
             val canReview = role == "expert" || role == "admin"
             _waiting.value = if (canReview) reviews.pendingSightings().getOrNull()?.size else null
             refreshHomeNumbers(role)
