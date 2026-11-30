@@ -5,7 +5,7 @@ package my.ums.nunulo.ui.admin
 // the whole form in one pass instead of one error per tap on Save.
 
 /** The fields of the plant form that can be wrong. */
-enum class PlantField { LOCAL_NAME, SCIENTIFIC_NAME, WARNINGS, SOURCES, IMAGE_URL, IMAGE_CREDIT }
+enum class PlantField { LOCAL_NAME, SCIENTIFIC_NAME, WARNINGS, SOURCES, IMAGE_URL, IMAGE_CREDIT, IMAGE_FOCUS }
 
 /**
  * The problems with the form, as field → message; empty when it can be saved.
@@ -20,6 +20,7 @@ fun plantFormErrors(
     linkedSources: Int,
     imageUrl: String,
     imageCredit: String,
+    imageFocus: String = "",
 ): Map<PlantField, String> = buildMap {
     if (localName.isBlank()) put(PlantField.LOCAL_NAME, "Enter the Kadazan-Dusun (local) name.")
     if (scientificName.isBlank()) put(PlantField.SCIENTIFIC_NAME, "Enter the scientific name.")
@@ -34,4 +35,10 @@ fun plantFormErrors(
     } else if (imageUrl.isNotBlank() && imageCredit.isBlank()) {
         put(PlantField.IMAGE_CREDIT, "Add the photo credit (author, licence and source).")
     }
+    if (imageFocus.isNotBlank() && parsePhotoFocus(imageFocus) == null) {
+        put(PlantField.IMAGE_FOCUS, "Enter a number from 0 (top) to 1 (bottom), or leave it empty.")
+    }
 }
+
+/** The photo focus typed in the form, or null when it is blank, not a number, or outside 0–1. */
+fun parsePhotoFocus(text: String): Float? = text.trim().toFloatOrNull()?.takeIf { it in 0f..1f }

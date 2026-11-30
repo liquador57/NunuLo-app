@@ -39,6 +39,8 @@ data class PlantEntity(
     val reviewedAt: String? = null,
     /** True when the sign-off came from a demo placeholder account, so it is never shown as a real expert's. */
     @ColumnInfo(defaultValue = "0") val reviewIsDemo: Boolean = false,
+    /** How far down the photo the plant sits (0 top – 1 bottom), so square crops keep it in view; null = centre. */
+    val imageFocusY: Float? = null,
 )
 
 /**

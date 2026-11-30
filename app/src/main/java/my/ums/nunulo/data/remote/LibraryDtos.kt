@@ -33,6 +33,8 @@ data class PlantDto(
     @SerialName("ailment_tags") val ailmentTags: String? = null,
     @SerialName("is_sensitive") val isSensitive: Boolean = false,
     @SerialName("is_sample") val isSample: Boolean = false,
+    /** How far down the photo the plant sits (0 top – 1 bottom), so crops keep it in view; null = centre. */
+    @SerialName("image_focus_y") val imageFocusY: Float? = null,
 )
 
 /** Body sent to insert or update a row in `verified_plants` (admin plant editor). No defaults: see file header. */
@@ -54,6 +56,10 @@ data class PlantUpsert(
     @SerialName("image_credit") val imageCredit: String?,
     val synonyms: String?,
     @SerialName("ailment_tags") val ailmentTags: String?,
+    // The one field with a default, on purpose: left out when empty, so saving still works on a database that does
+    // not have the column yet (supabase/migrations/iteration7_image_focus.sql). The cost: emptying the field does not
+    // clear a focus already saved; type 0.5 for the centre instead.
+    @SerialName("image_focus_y") val imageFocusY: Float? = null,
 )
 
 /** One row of the `look_alikes` table: a plant that can be confused with a library plant. */

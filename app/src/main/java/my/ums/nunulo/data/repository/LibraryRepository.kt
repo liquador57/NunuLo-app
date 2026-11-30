@@ -75,6 +75,7 @@ class LibraryRepository(
                     reviewedByLabel = reviews[it.id]?.reviewedByLabel,
                     reviewedAt = reviews[it.id]?.reviewedAt,
                     reviewIsDemo = reviews[it.id]?.isDemo ?: false,
+                    imageFocusY = it.imageFocusY,
                 )
             },
             lookAlikes = lookAlikes.map { LookAlikeEntity(it.id, it.plantId, it.name, it.isToxic, it.feature) },

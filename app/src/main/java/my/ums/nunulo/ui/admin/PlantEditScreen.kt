@@ -118,6 +118,8 @@ class PlantEditViewModel(
     // ---- Photo and flags ----
     var imageUrl by mutableStateOf("")
     var imageCredit by mutableStateOf("")
+    /** Where the plant sits in the photo, 0 (top) to 1 (bottom); blank = centre. */
+    var imageFocus by mutableStateOf("")
     /** Sensitive species are hidden from the public map. */
     var sensitive by mutableStateOf(false)
     /** A sample entry is placeholder data that does not need a published source yet. */
@@ -163,7 +165,7 @@ class PlantEditViewModel(
     /** Every editable value joined into one text, used only to compare "now" with "as loaded". */
     private fun formText(): String = listOf(
         localName, scientificName, commonName, family, category, synonyms, partUsed, preparation, illness,
-        ailmentTags.sorted(), warnings, imageUrl, imageCredit, sensitive, sample, linkedCitations.toSortedMap(),
+        ailmentTags.sorted(), warnings, imageUrl, imageCredit, imageFocus, sensitive, sample, linkedCitations.toSortedMap(),
         lookAlikeName, lookAlikeToxic, lookAlikeFeature, newAuthor, newYear, newTitle, newJournal,
     ).joinToString("\u0001")
 
@@ -195,6 +197,7 @@ class PlantEditViewModel(
         warnings = p.warnings.orEmpty()
         imageUrl = p.imageUrl.orEmpty()
         imageCredit = p.imageCredit.orEmpty()
+        imageFocus = p.imageFocusY?.toString().orEmpty()
         synonyms = p.synonyms.orEmpty()
         ailmentTags = parseList(p.ailmentTags).toSet()
         sensitive = p.isSensitive
@@ -309,6 +312,7 @@ class PlantEditViewModel(
         imageUrl.trimOrNull(), imageCredit.trimOrNull(), synonyms.trimOrNull(),
         // Kept in AILMENT_GROUPS order so the stored text is the same however the chips were tapped.
         AILMENT_GROUPS.filter { it in ailmentTags }.joinToString(", ").ifEmpty { null },
+        parsePhotoFocus(imageFocus),
     )
 
     /**
@@ -319,7 +323,7 @@ class PlantEditViewModel(
      */
     fun save(onDone: () -> Unit) {
         // The rules are in PlantFormRules.kt; each message is drawn beside its own field.
-        fieldErrors = plantFormErrors(localName, scientificName, warnings, sample, linkedCitations.size, imageUrl, imageCredit)
+        fieldErrors = plantFormErrors(localName, scientificName, warnings, sample, linkedCitations.size, imageUrl, imageCredit, imageFocus)
         error = if (fieldErrors.isEmpty()) null else "Some fields need fixing. They are marked in red above."
         if (fieldErrors.isNotEmpty()) return
         saving = true
@@ -523,6 +527,10 @@ private fun PhotoAndFlagFields(vm: PlantEditViewModel) {
         "Photo credit (author, licence, source)", vm.imageCredit, multi = true,
         error = vm.fieldErrors[PlantField.IMAGE_CREDIT],
     ) { vm.imageCredit = it }
+    Field(
+        "Photo focus: where the plant sits, 0 (top) to 1 (bottom); empty = centre", vm.imageFocus,
+        error = vm.fieldErrors[PlantField.IMAGE_FOCUS],
+    ) { vm.imageFocus = it }
     CheckRow("Sensitive species (hide it from the public map)", vm.sensitive) { vm.sensitive = it }
     CheckRow("Sample entry (not yet from a source)", vm.sample) { vm.sample = it }
 }

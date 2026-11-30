@@ -168,9 +168,12 @@ fun StatusChip(status: String, isWild: Boolean? = null) {
     }
 }
 
-/** Square plant thumbnail: the photo at [imageUrl] if there is one, otherwise a leaf icon. [size] is in dp. */
+/**
+ * Square plant thumbnail: the photo at [imageUrl] if there is one, otherwise a leaf icon. [size] is in dp.
+ * [alignment] picks which part of the photo the square crop keeps (see photoAlignment).
+ */
 @Composable
-fun LeafThumb(size: Int = 48, imageUrl: String? = null) {
+fun LeafThumb(size: Int = 48, imageUrl: String? = null, alignment: Alignment = Alignment.Center) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier.size(size.dp).clip(NunuShapes.photo).background(NunuColors.LeafSoft),
@@ -182,7 +185,7 @@ fun LeafThumb(size: Int = 48, imageUrl: String? = null) {
         // The leaf stays underneath as a placeholder while the photo loads (or when offline and not cached).
         if (imageUrl != null) {
             AsyncImage(
-                imageUrl, contentDescription = null,
+                imageUrl, contentDescription = null, alignment = alignment,
                 contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
             )
         }
@@ -202,7 +205,14 @@ fun IconCircle(icon: ImageVector, background: Color, tint: Color, size: Int = 56
 
 /** List row for a plant: local name, scientific name (italic) and a short meta line. */
 @Composable
-fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: String? = null, onClick: (() -> Unit)?) {
+fun PlantRow(
+    title: String,
+    scientificName: String,
+    meta: String?,
+    imageUrl: String? = null,
+    imageAlignment: Alignment = Alignment.Center,
+    onClick: (() -> Unit)?,
+) {
     Card(
         shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
@@ -216,7 +226,7 @@ fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: Str
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            LeafThumb(imageUrl = imageUrl)
+            LeafThumb(imageUrl = imageUrl, alignment = imageAlignment)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = NunuType.cardTitle)
                 Text(scientificName, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = NunuColors.TextSecondary)

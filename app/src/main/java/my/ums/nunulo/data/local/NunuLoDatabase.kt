@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingSightingEntity::class, SavedItemEntity::class, SearchEntity::class,
         NameVariantEntity::class, ReferenceLocalityEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class NunuLoDatabase : RoomDatabase() {
@@ -97,6 +97,11 @@ abstract class NunuLoDatabase : RoomDatabase() {
                                 "gbifKey INTEGER, PRIMARY KEY(id))"
                         )
                         db.execSQL("CREATE INDEX IF NOT EXISTS index_reference_localities_plantId ON reference_localities (plantId)")
+                    }
+                }, object : Migration(9, 10) {
+                    // Version 2.1.0: where the plant sits in its photo, so square crops keep it in view.
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE plants ADD COLUMN imageFocusY REAL")
                     }
                 })
                 .fallbackToDestructiveMigration(dropAllTables = true)

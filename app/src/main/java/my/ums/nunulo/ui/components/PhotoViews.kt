@@ -59,7 +59,13 @@ private const val MAX_ZOOM = 5f
  * The size comes from [modifier] (e.g. `Modifier.fillMaxWidth()` or `Modifier.size(72.dp)`).
  */
 @Composable
-fun PhotoThumb(model: Any?, contentDescription: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun PhotoThumb(
+    model: Any?,
+    contentDescription: String,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.Center,
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -72,7 +78,7 @@ fun PhotoThumb(model: Any?, contentDescription: String, onOpen: () -> Unit, modi
         Icon(Icons.Filled.Eco, contentDescription = null, tint = NunuColors.Primary)
         if (model != null) {
             AsyncImage(
-                model, contentDescription = contentDescription,
+                model, contentDescription = contentDescription, alignment = alignment,
                 contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
             )
             Box(
