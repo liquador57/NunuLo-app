@@ -12,5 +12,6 @@ Signed release builds of the NunuLo Android app (install on Android 8.0 or newer
 | `NunuLo-v1.1.3.apk` | `v1.1.3` | Role rules: only admins move other users between citizen and expert (never their own role or another admin's); experts add and edit plants, sources and look-alikes but cannot delete them or change roles |
 | `NunuLo-v1.2.0.apk` | `v1.2.0` | Readability release: same behaviour, simpler and commented code, code guide and backend guide |
 | `NunuLo-v2.0.0.apk` | `v2.0.0` | The examiners' four points: a photo that is not a plant returns no species; only a credentialed expert reviews (admins cannot); the map shows published herbarium records and expert-confirmed wild sightings; every screen rebuilt on Nielsen's heuristics |
+| `NunuLo-v2.1.0.apk` | (not tagged yet) | UI revamp: rainforest look with leaf-tip shapes, bundled Fraunces and Inter fonts, plant-name setting (English by default; traditional, scientific or Malay), crops centred on the plant, subtle interaction animations |
 
 Each newer version installs over the older one (same signing key).

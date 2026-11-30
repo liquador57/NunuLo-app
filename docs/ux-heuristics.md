@@ -64,6 +64,27 @@ Sighting details, the expert's review screen and the admin Experts tab.
 The earlier UAT and SUS answers were collected on a different interface and are not used as evidence. A fresh
 round on version 2.0.0 is needed: task-based testing with each role, then the SUS questionnaire.
 
+## Version 2.1.0: the UI revamp
+
+The student asked for "more life" while keeping every 2.0.0 rule above. What changed, against the heuristics:
+
+| Change | Heuristics | Where |
+|---|---|---|
+| Plant-name setting (English by default; traditional, scientific or Malay); a missing name shows the traditional one with a "local name" tag | 2 real-world match, 7 flexibility | Home, Me → Settings, Library; `PlantNames.kt` |
+| One look: warm page, Fraunces titles, Inter text, leaf-tip shapes only on text cards, tiles and main buttons; plant photos and maps in plain frames | 4 consistency, 8 aesthetic | `Theme.kt`, `Decor.kt` |
+| Photos never covered: overlay buttons only in top corners; crops centred on the plant (`image_focus_y`) | 8 aesthetic, 6 recognition | Plant profile, Identify, `PhotoFocus.kt` |
+| Feedback on every touch: buttons press in, screens fade and rise, chips crossfade, status changes settle in | 1 visibility | `Motion.kt` |
+| Identify waits with a pulsing leaf and then fills the confidence bar before the library verdict appears | 1 visibility | Identify |
+| Step indicator as four labelled bars (done = tick, current = bold), never colour alone | 1 visibility, accessibility | Log a sighting |
+| Buttons grow for a second line instead of cutting a label; every text style has a fixed line height | 4 consistency, accessibility | `Components.kt`, `Theme.kt` |
+
+Checked on the emulator (release build 2.1.0): system font size 1.3 on Home, Library, Plant profile and the map
+card (nothing clipped), and with all animations switched off (navigation and the photo viewer still work).
+
+Screenshots in `evidence/ux/2.1.0/`: `home-admin.png`, `library-english-names.png`,
+`plant-profile-square-photo.png`, `map-record-card.png`, `me-plant-names-setting.png`,
+`log-sighting-where-habitat.png` (taken before the step labels lost their numbers; "3 Knowledge" showed as "3").
+
 ## Reference
 
 Nielsen, J. (1994). Enhancing the explanatory power of usability heuristics. *Proceedings of the SIGCHI
