@@ -1,5 +1,12 @@
 package my.ums.nunulo.ui.components
 
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import my.ums.nunulo.ui.theme.pressScale
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.LocalIndication
@@ -165,6 +172,20 @@ fun IconPill(icon: ImageVector, text: String, background: Color, foreground: Col
  */
 @Composable
 fun StatusChip(status: String, isWild: Boolean? = null) {
+    // A change of status (e.g. Waiting → Confirmed) crossfades and settles in from 92 %; no bounce.
+    AnimatedContent(
+        targetState = status to isWild,
+        transitionSpec = {
+            (fadeIn(tween(Motion.STATUS, easing = Motion.StandardEasing)) +
+                scaleIn(tween(Motion.STATUS, easing = Motion.StandardEasing), initialScale = 0.92f)) togetherWith
+                fadeOut(tween(Motion.STATUS / 2))
+        },
+        label = "status",
+    ) { (s, wild) -> StatusChipContent(s, wild) }
+}
+
+@Composable
+private fun StatusChipContent(status: String, isWild: Boolean?) {
     val text = sightingStatusText(status, isWild)
     when {
         status == "pending" -> IconPill(Icons.Filled.Schedule, text, NunuColors.WarningSoft, NunuColors.Warning)

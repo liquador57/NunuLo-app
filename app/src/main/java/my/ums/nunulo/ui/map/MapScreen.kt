@@ -1,5 +1,13 @@
 package my.ums.nunulo.ui.map
 
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
 import my.ums.nunulo.ui.components.LocalNameMode
 import android.content.Intent
 import android.graphics.Color
@@ -221,8 +229,21 @@ private fun BottomCard(vm: MapViewModel, nothingForPlant: Boolean, onOpenPlant: 
         shape = RoundedCornerShape(16.dp), color = NunuColors.Surface, shadowElevation = 4.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(NunuSpace.l), verticalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
-            when (val selected = vm.selected) {
+        Column(
+            Modifier.animateContentSize(tween(Motion.SHEET, easing = Motion.EnterEasing)).padding(NunuSpace.l),
+            verticalArrangement = Arrangement.spacedBy(NunuSpace.s),
+        ) {
+            // A tapped point's details slide up into the card; closing them fades them out.
+            AnimatedContent(
+                targetState = vm.selected,
+                transitionSpec = {
+                    (slideInVertically(tween(Motion.SHEET, easing = Motion.EnterEasing)) { it / 3 } +
+                        fadeIn(tween(Motion.SHEET, easing = Motion.EnterEasing))) togetherWith
+                        fadeOut(tween(Motion.SCREEN_OUT, easing = Motion.ExitEasing))
+                },
+                label = "mapDetails",
+            ) { selected -> Column(verticalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+            when (selected) {
                 is MapSelection.Record -> RecordDetails(
                     selected.record, vm.plantNames[selected.record.plantId], onClose = { vm.selected = null }, onOpenPlant,
                 )
@@ -233,6 +254,7 @@ private fun BottomCard(vm: MapViewModel, nothingForPlant: Boolean, onOpenPlant: 
                     Text("No published records or confirmed sightings for this plant yet.", style = NunuType.body)
                 }
             }
+            } }
             Legend()
         }
     }

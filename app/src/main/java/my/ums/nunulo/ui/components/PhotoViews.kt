@@ -1,5 +1,18 @@
 package my.ums.nunulo.ui.components
 
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -66,13 +79,24 @@ fun PhotoThumb(
     modifier: Modifier = Modifier,
     alignment: Alignment = Alignment.Center,
 ) {
+    // Where this thumbnail sits on screen, so the full-screen viewer can grow out of it.
+    var origin by remember { mutableStateOf(TransformOrigin.Center) }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .aspectRatio(1f)
             .clip(NunuShapes.photo)
             .background(NunuColors.LeafSoft)
-            .then(if (model != null) Modifier.clickable(onClickLabel = "View photo", onClick = onOpen) else Modifier),
+            .onGloballyPositioned { c ->
+                val root = c.findRootCoordinates().size
+                val centre = c.boundsInRoot().center
+                if (root.width > 0 && root.height > 0) origin = TransformOrigin(centre.x / root.width, centre.y / root.height)
+            }
+            .then(
+                if (model != null) {
+                    Modifier.clickable(onClickLabel = "View photo") { lastPhotoOrigin = origin; onOpen() }
+                } else Modifier,
+            ),
     ) {
         // The leaf stays underneath as a placeholder while the photo loads (or when there is no photo).
         Icon(Icons.Filled.Eco, contentDescription = null, tint = NunuColors.Primary)
@@ -100,13 +124,26 @@ fun PhotoThumb(
 @Composable
 fun PhotoViewer(photos: List<Pair<String, Any?>>, startIndex: Int, onClose: () -> Unit) {
     if (photos.isEmpty()) return
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // The viewer grows out of the thumbnail that was tapped (or the screen centre) and shrinks back on close.
+    val origin = remember { lastPhotoOrigin.also { lastPhotoOrigin = TransformOrigin.Center } }
+    val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+    var closing by remember { mutableStateOf(false) }
+    val close = { closing = true; shown.targetState = false }
+    LaunchedEffect(shown.isIdle, closing) { if (closing && shown.isIdle && !shown.currentState) onClose() }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, photos.lastIndex)) { photos.size }
         // Zoom is kept here (not per page) so the pager can be locked while the current photo is zoomed in.
         var zoomed by remember { mutableStateOf(false) }
+        AnimatedVisibility(
+            visibleState = shown,
+            enter = scaleIn(tween(Motion.PHOTO, easing = Motion.EnterEasing), initialScale = 0.6f, transformOrigin = origin) +
+                fadeIn(tween(Motion.PHOTO, easing = Motion.EnterEasing)),
+            exit = scaleOut(tween(Motion.SCREEN_OUT, easing = Motion.ExitEasing), targetScale = 0.6f, transformOrigin = origin) +
+                fadeOut(tween(Motion.SCREEN_OUT, easing = Motion.ExitEasing)),
+        ) {
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(NunuSpace.xs)) {
-                IconButton(onClick = onClose) {
+                IconButton(onClick = close) {
                     Icon(Icons.Filled.Close, contentDescription = "Close photo", tint = Color.White)
                 }
                 Text(
@@ -123,8 +160,12 @@ fun PhotoViewer(photos: List<Pair<String, Any?>>, startIndex: Int, onClose: () -
                 modifier = Modifier.fillMaxWidth().padding(NunuSpace.m),
             )
         }
+        }
     }
 }
+
+/** Where the last tapped photo thumbnail sits on screen (as fractions); the next viewer grows from there. */
+private var lastPhotoOrigin: TransformOrigin = TransformOrigin.Center
 
 /** One page of the viewer: the whole photo (never cropped), which can be pinched larger and dragged around. */
 @Composable
