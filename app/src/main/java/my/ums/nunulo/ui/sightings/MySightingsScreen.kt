@@ -1,5 +1,9 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.ui.theme.pressScale
+import my.ums.nunulo.ui.theme.NunuShapes
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import my.ums.nunulo.ui.theme.rowEnter
 import my.ums.nunulo.ui.theme.rememberListIntro
 import androidx.compose.foundation.layout.Box
@@ -258,11 +262,15 @@ private fun QueuedSightingCard(q: PendingSightingEntity, onDiscard: () -> Unit) 
 @Composable
 private fun MySightingCard(s: MySighting, photoUrl: String?, onOpen: () -> Unit, onViewPhoto: () -> Unit, onRetake: () -> Unit) {
     val status = s.row.status
-    SectionCard(Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = "Open details", onClick = onOpen)) {
+    val press = remember { MutableInteractionSource() }
+    SectionCard(
+        Modifier.pressScale(press).clip(NunuShapes.leaf())
+            .clickable(interactionSource = press, indication = LocalIndication.current, onClickLabel = "Open details", onClick = onOpen),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.m), verticalAlignment = Alignment.Top) {
-            PhotoThumb(photoUrl, "Plant photo", onOpen = onViewPhoto, modifier = Modifier.size(72.dp))
+            PhotoThumb(photoUrl, "Plant photo", onOpen = onViewPhoto, modifier = Modifier.size(84.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(NunuSpace.xs)) {
-                Text(sightingTitle(s, LocalNameMode.current), style = NunuType.bodyStrong)
+                Text(sightingTitle(s, LocalNameMode.current), style = NunuType.cardTitle)
                 Text(s.row.apiSpecies ?: "No AI guess", style = NunuType.small, fontStyle = FontStyle.Italic,
                     color = NunuColors.TextSecondary)
                 Text(s.row.createdAt.take(10), style = NunuType.small, color = NunuColors.TextSecondary)

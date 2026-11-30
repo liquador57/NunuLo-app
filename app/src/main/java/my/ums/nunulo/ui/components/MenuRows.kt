@@ -1,5 +1,14 @@
 package my.ums.nunulo.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -82,26 +91,32 @@ fun MenuRow(
  */
 @Composable
 fun StepIndicator(current: Int, labels: List<String>) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs),
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-    ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         labels.forEachIndexed { index, label ->
-            val (bg, fg) = when {
-                index < current -> NunuColors.PrimarySoft to NunuColors.Primary
-                index == current -> NunuColors.Primary to Color.White
-                else -> NunuColors.Surface to NunuColors.TextSecondary
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs),
-                modifier = Modifier.background(bg, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                if (index < current) {
-                    Icon(Icons.Filled.Check, contentDescription = "Done", tint = fg, modifier = Modifier.size(14.dp))
-                    Text(label, style = NunuType.small, color = fg)
-                } else {
-                    Text("${index + 1} $label", style = NunuType.small, color = fg)
+            val done = index < current
+            val now = index == current
+            // Bar colour changes smoothly when the user moves between steps.
+            val bar by animateColorAsState(
+                when {
+                    done -> NunuColors.Primary
+                    now -> Color(0xFF7FB069)
+                    else -> NunuColors.Border
+                },
+                tween(Motion.CHIP), label = "step",
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(NunuSpace.xs), modifier = Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth().height(6.dp).background(bar, NunuShapes.pill))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (done) Icon(Icons.Filled.Check, contentDescription = "Done", tint = NunuColors.Primary, modifier = Modifier.size(13.dp))
+                    // No step numbers: the bars already show the order, and a number made "Knowledge" too wide.
+                    Text(
+                        label,
+                        style = NunuType.small,
+                        color = if (done || now) NunuColors.Deep else NunuColors.TextSecondary,
+                        fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

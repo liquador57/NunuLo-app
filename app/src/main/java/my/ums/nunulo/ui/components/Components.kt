@@ -1,5 +1,9 @@
 package my.ums.nunulo.ui.components
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.PaddingValues
 import my.ums.nunulo.ui.theme.Motion
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
@@ -66,6 +70,20 @@ import my.ums.nunulo.ui.theme.NunuType
 
 private val ButtonHeight = MAIN_BUTTON_HEIGHT
 private val ButtonShape = NunuShapes.button
+/** Less side padding than Material's 24 dp, so labels fit in half-width buttons. */
+private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+
+/**
+ * A button's words: up to two centred lines with a tight line height. Buttons are at least 56 dp tall and grow
+ * for a second line, so a long label in a narrow button (or at a large system font size) is never cut off.
+ */
+@Composable
+private fun ButtonLabel(text: String) {
+    Text(
+        text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp,
+        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** Full-width filled button for the main action on a screen. */
 
@@ -76,9 +94,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         onClick = onClick,
         enabled = enabled,
         interactionSource = press,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight).pressScale(press),
+        modifier = modifier.fillMaxWidth().heightIn(min = ButtonHeight).pressScale(press),
         shape = ButtonShape,
-    ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+        contentPadding = ButtonPadding,
+    ) { ButtonLabel(text) }
 }
 
 /** Full-width outlined button for a less important action; same size as [PrimaryButton]. */
@@ -89,11 +108,12 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         onClick = onClick,
         enabled = enabled,
         interactionSource = press,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight).pressScale(press),
+        modifier = modifier.fillMaxWidth().heightIn(min = ButtonHeight).pressScale(press),
         shape = ButtonShape,
         border = BorderStroke(1.dp, NunuColors.Border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = NunuColors.Surface, contentColor = NunuColors.Text),
-    ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+        contentPadding = ButtonPadding,
+    ) { ButtonLabel(text) }
 }
 
 /** Screen title row, with an optional back arrow on the left and optional [actions] (icons) on the right. */

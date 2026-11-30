@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.ui.theme.NunuShapes
 import my.ums.nunulo.ui.components.shown
 import my.ums.nunulo.ui.components.PlantNameText
 import androidx.compose.ui.unit.dp
@@ -146,7 +147,7 @@ private fun DetailContent(vm: SightingDetailViewModel, item: MySighting, onBack:
             } else {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                    modifier = Modifier.weight(1f).aspectRatio(1f).clip(NunuShapes.photo)
                         .background(NunuColors.Page),
                 ) {
                     Text("No surroundings photo", style = NunuType.small, color = NunuColors.TextSecondary, textAlign = TextAlign.Center)

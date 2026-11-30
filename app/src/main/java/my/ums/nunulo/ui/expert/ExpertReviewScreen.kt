@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.expert
 
+import my.ums.nunulo.ui.theme.NunuShapes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -100,13 +101,13 @@ fun ExpertReviewScreen(vm: ExpertReviewViewModel, onBack: () -> Unit) {
         }
 
         // Evidence 2: where it was taken, against where the species has been collected before.
-        Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = MIN_MAP_HEIGHT).clip(RoundedCornerShape(12.dp))) {
+        Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = MIN_MAP_HEIGHT).clip(NunuShapes.photo)) {
             EvidenceMap(s.latitude, s.longitude, vm.context?.nearby.orEmpty(), Modifier.fillMaxSize())
             Text(
                 nearestLine(s, vm.context),
                 style = NunuType.small,
                 modifier = Modifier.align(Alignment.BottomStart).padding(NunuSpace.s)
-                    .background(NunuColors.Surface, RoundedCornerShape(8.dp)).padding(horizontal = NunuSpace.s, vertical = NunuSpace.xs),
+                    .background(NunuColors.Surface, NunuShapes.pill).padding(horizontal = NunuSpace.s, vertical = NunuSpace.xs),
             )
             Box(
                 contentAlignment = Alignment.Center,
@@ -219,13 +220,13 @@ private fun EvidencePhoto(label: String, url: String?, onOpen: () -> Unit, modif
 private fun DecisionButton(label: String, color: Color, filled: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     if (filled) {
         Button(
-            onClick = onClick, enabled = enabled, shape = RoundedCornerShape(14.dp),
+            onClick = onClick, enabled = enabled, shape = NunuShapes.button,
             colors = ButtonDefaults.buttonColors(containerColor = color),
             modifier = modifier.heightIn(min = 52.dp),
         ) { Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     } else {
         OutlinedButton(
-            onClick = onClick, enabled = enabled, shape = RoundedCornerShape(14.dp),
+            onClick = onClick, enabled = enabled, shape = NunuShapes.button,
             border = BorderStroke(1.dp, color),
             colors = ButtonDefaults.outlinedButtonColors(containerColor = NunuColors.Surface, contentColor = color),
             modifier = modifier.heightIn(min = 52.dp),

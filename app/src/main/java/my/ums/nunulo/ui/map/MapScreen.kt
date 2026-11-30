@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.map
 
+import my.ums.nunulo.ui.theme.NunuShapes
 import my.ums.nunulo.ui.theme.Motion
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
@@ -167,7 +168,7 @@ private fun PlantFilter(vm: MapViewModel, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Surface(
-            onClick = { open = true }, shape = RoundedCornerShape(24.dp), color = NunuColors.Surface,
+            onClick = { open = true }, shape = NunuShapes.pill, color = NunuColors.Surface,
             shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = NunuSpace.l)) {
@@ -191,7 +192,7 @@ private fun PlantFilter(vm: MapViewModel, modifier: Modifier = Modifier) {
 @Composable
 private fun LayerChip(text: String, on: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
     Surface(
-        checked = on, onCheckedChange = { onToggle() }, shape = RoundedCornerShape(24.dp),
+        checked = on, onCheckedChange = { onToggle() }, shape = NunuShapes.pill,
         color = if (on) NunuColors.PrimarySoft else NunuColors.Surface,
         border = BorderStroke(1.dp, if (on) NunuColors.Primary else NunuColors.Border),
         shadowElevation = 2.dp, modifier = modifier.heightIn(min = MIN_TOUCH),
@@ -226,7 +227,7 @@ private fun FloatingNote(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 @Composable
 private fun BottomCard(vm: MapViewModel, nothingForPlant: Boolean, onOpenPlant: (Long) -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        shape = RoundedCornerShape(16.dp), color = NunuColors.Surface, shadowElevation = 4.dp,
+        shape = NunuShapes.leaf(28.dp, 8.dp), color = NunuColors.Surface, shadowElevation = 4.dp,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
