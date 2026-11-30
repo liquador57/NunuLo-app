@@ -1,5 +1,9 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.ui.theme.rowEnter
+import my.ums.nunulo.ui.theme.rememberListIntro
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
 import my.ums.nunulo.data.repository.shownName
 import my.ums.nunulo.data.repository.NameMode
 import my.ums.nunulo.ui.components.LocalNameMode
@@ -200,6 +204,7 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighti
     // Refresh once queued uploads have gone through, so they move from stage 1 to stage 2.
     LaunchedEffect(pending) { if (pending == 0) vm.load() }
 
+    val intro = rememberListIntro()
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(20.dp),
@@ -218,14 +223,16 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighti
         if (!vm.loading && vm.items.isEmpty() && pending == 0) {
             item { Text("No sightings yet. Identify a plant and log it to earn points.", color = NunuColors.TextSecondary) }
         }
-        items(vm.items, key = { it.row.id }) { s ->
+        itemsIndexed(vm.items, key = { _, s -> s.row.id }) { i, s ->
             val photo = vm.photoUrls[s.row.id]
-            MySightingCard(
-                s, photo,
-                onOpen = { onOpenSighting(s.row.id) },
-                onViewPhoto = { viewing = photo },
-                onRetake = { retaking = s.row; camera() },
-            )
+            Box(Modifier.rowEnter(i, intro)) {
+                MySightingCard(
+                    s, photo,
+                    onOpen = { onOpenSighting(s.row.id) },
+                    onViewPhoto = { viewing = photo },
+                    onRetake = { retaking = s.row; camera() },
+                )
+            }
         }
     }
 }

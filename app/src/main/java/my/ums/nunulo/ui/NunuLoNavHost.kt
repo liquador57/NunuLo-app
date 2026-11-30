@@ -1,5 +1,12 @@
 package my.ums.nunulo.ui
 
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import my.ums.nunulo.ui.components.LocalSetNameMode
 import my.ums.nunulo.ui.components.LocalNameMode
 import androidx.compose.runtime.CompositionLocalProvider
@@ -280,11 +287,25 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
     val pendingApplications by appVm.pendingApplications.collectAsStateWithLifecycle()
     val credits by appVm.credits.collectAsStateWithLifecycle()
 
+    val slidePx = with(LocalDensity.current) { Motion.SLIDE_DP.dp.roundToPx() }
     NavHost(
         navController = nav,
         // The safety notice is shown only until it has been accepted once on this device.
         startDestination = if (container.consentStore.hasAccepted) Routes.HOME else Routes.CONSENT,
         modifier = modifier,
+        // Screens fade in with a short rise; going back reverses it, faster. Tabs only crossfade (see Motion.kt).
+        enterTransition = {
+            if (isTabSwitch(initialState.destination.route, targetState.destination.route)) fadeIn(tween(Motion.TAB))
+            else fadeIn(tween(Motion.SCREEN_IN, easing = Motion.EnterEasing)) +
+                slideInVertically(tween(Motion.SCREEN_IN, easing = Motion.EnterEasing)) { slidePx }
+        },
+        exitTransition = { fadeOut(tween(Motion.TAB)) },
+        popEnterTransition = { fadeIn(tween(Motion.TAB)) },
+        popExitTransition = {
+            if (isTabSwitch(initialState.destination.route, targetState.destination.route)) fadeOut(tween(Motion.TAB))
+            else fadeOut(tween(Motion.SCREEN_OUT, easing = Motion.ExitEasing)) +
+                slideOutVertically(tween(Motion.SCREEN_OUT, easing = Motion.ExitEasing)) { slidePx }
+        },
     ) {
         composable(Routes.CONSENT) {
             ConsentScreen(onAccept = {

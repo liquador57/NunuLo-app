@@ -1,5 +1,14 @@
 package my.ums.nunulo.ui.library
 
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import my.ums.nunulo.ui.theme.rowEnter
+import my.ums.nunulo.ui.theme.rememberListIntro
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.remember
 import my.ums.nunulo.data.repository.parseCommonNames
 import my.ums.nunulo.data.repository.shownName
@@ -70,6 +79,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
     val sorted = remember(plants, nameMode) {
         plants.sortedBy { shownName(it.localName, it.scientificName, it.commonName, nameMode).text.lowercase() }
     }
+    val intro = rememberListIntro()
     // LazyColumn only composes the rows on screen, so a long library scrolls smoothly.
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -112,7 +122,9 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
             item { EmptyMessage(query, filter, onClearFilters = { vm.filter.value = LibraryFilter() }) }
         }
         // Stable keys let Compose keep each row's state when the list is re-filtered.
-        items(sorted, key = { it.id }) { p -> LibraryPlantRow(p, onOpenPlant) }
+        itemsIndexed(sorted, key = { _, p -> p.id }) { i, p ->
+            Box(Modifier.rowEnter(i, intro)) { LibraryPlantRow(p, onOpenPlant) }
+        }
     }
 }
 
@@ -187,10 +199,19 @@ private fun ChipRow(label: String, options: List<String>, selected: String?, onS
     ) {
         Text(label, style = NunuType.small, color = NunuColors.TextSecondary, modifier = Modifier.width(72.dp))
         options.forEach { o ->
+            val on = o == selected
+            // Selecting a chip crossfades its colours (Motion.CHIP) instead of switching instantly.
+            val fill by animateColorAsState(if (on) NunuColors.LeafSoft else NunuColors.Surface, tween(Motion.CHIP), label = "chip")
+            val ink by animateColorAsState(if (on) NunuColors.Deep else NunuColors.Text, tween(Motion.CHIP), label = "chipText")
             FilterChip(
-                selected = o == selected,
-                onClick = { onSelect(if (o == selected) null else o) },
+                selected = on,
+                onClick = { onSelect(if (on) null else o) },
                 label = { Text(o, style = NunuType.small) },
+                shape = NunuShapes.pill,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = fill, selectedContainerColor = fill,
+                    labelColor = ink, selectedLabelColor = ink, selectedLeadingIconColor = ink,
+                ),
                 modifier = Modifier.heightIn(min = MIN_TOUCH),
             )
         }

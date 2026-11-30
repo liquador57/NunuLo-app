@@ -1,5 +1,9 @@
 package my.ums.nunulo.ui.components
 
+import my.ums.nunulo.ui.theme.pressScale
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import my.ums.nunulo.data.repository.ShownName
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -60,10 +64,12 @@ private val ButtonShape = NunuShapes.button
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val press = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        interactionSource = press,
+        modifier = modifier.fillMaxWidth().height(ButtonHeight).pressScale(press),
         shape = ButtonShape,
     ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
 }
@@ -71,10 +77,12 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 /** Full-width outlined button for a less important action; same size as [PrimaryButton]. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val press = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        interactionSource = press,
+        modifier = modifier.fillMaxWidth().height(ButtonHeight).pressScale(press),
         shape = ButtonShape,
         border = BorderStroke(1.dp, NunuColors.Border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = NunuColors.Surface, contentColor = NunuColors.Text),
@@ -216,13 +224,18 @@ fun PlantRow(
     name: ShownName? = null,
     onClick: (() -> Unit)?,
 ) {
+    val press = remember { MutableInteractionSource() }
     Card(
         shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.pressScale(press).clickable(interactionSource = press, indication = LocalIndication.current, onClick = onClick)
+                } else Modifier,
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

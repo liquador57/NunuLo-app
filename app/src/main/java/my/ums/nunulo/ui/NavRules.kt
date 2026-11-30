@@ -27,6 +27,12 @@ internal fun tabSpecsFor(role: String?): List<TabSpec> {
     )
 }
 
+/** Every route that can be a bottom tab, for any role. */
+private val TAB_ROUTES = setOf(Routes.HOME, Routes.LIBRARY, Routes.IDENTIFY, Routes.EXPERT, Routes.ADMIN, Routes.MAP, Routes.ME)
+
+/** True when moving [from] one bottom tab [to] another: that only crossfades, while opening a screen slides. */
+internal fun isTabSwitch(from: String?, to: String?): Boolean = from in TAB_ROUTES && to in TAB_ROUTES
+
 /** Just the tab words for a role, in order. */
 internal fun tabLabelsFor(role: String?): List<String> = tabSpecsFor(role).map { it.label }
 
