@@ -42,6 +42,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import my.ums.nunulo.ui.theme.NunuColors
+import my.ums.nunulo.ui.theme.NunuShapes
 import my.ums.nunulo.ui.theme.NunuSpace
 import my.ums.nunulo.ui.theme.NunuType
 
@@ -63,8 +64,8 @@ fun PhotoThumb(model: Any?, contentDescription: String, onOpen: () -> Unit, modi
         contentAlignment = Alignment.Center,
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
-            .background(NunuColors.PrimarySoft)
+            .clip(NunuShapes.photo)
+            .background(NunuColors.LeafSoft)
             .then(if (model != null) Modifier.clickable(onClickLabel = "View photo", onClick = onOpen) else Modifier),
     ) {
         // The leaf stays underneath as a placeholder while the photo loads (or when there is no photo).

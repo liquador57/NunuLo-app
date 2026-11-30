@@ -46,12 +46,14 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import my.ums.nunulo.ui.theme.MAIN_BUTTON_HEIGHT
 import my.ums.nunulo.ui.theme.NunuColors
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.NunuType
 
 // Small reusable UI building blocks (buttons, header, cards, chips) shared by every screen, so all screens
 // look the same. Colours come from NunuColors in the theme package.
 
 private val ButtonHeight = MAIN_BUTTON_HEIGHT
-private val ButtonShape = RoundedCornerShape(14.dp)
+private val ButtonShape = NunuShapes.button
 
 /** Full-width filled button for the main action on a screen. */
 
@@ -91,7 +93,7 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, actions: @Composab
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
         }
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, style = NunuType.title, color = NunuColors.Deep, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -110,7 +112,7 @@ fun Callout(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .background(background, RoundedCornerShape(14.dp))
+            .background(background, NunuShapes.leaf(22.dp, 6.dp))
             .padding(14.dp),
     ) {
         Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(20.dp))
@@ -171,7 +173,7 @@ fun StatusChip(status: String, isWild: Boolean? = null) {
 fun LeafThumb(size: Int = 48, imageUrl: String? = null) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(NunuColors.PrimarySoft),
+        modifier = Modifier.size(size.dp).clip(NunuShapes.photo).background(NunuColors.LeafSoft),
     ) {
         Icon(
             Icons.Filled.Eco, contentDescription = null, tint = NunuColors.Primary,
@@ -202,7 +204,7 @@ fun IconCircle(icon: ImageVector, background: Color, tint: Color, size: Int = 56
 @Composable
 fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: String? = null, onClick: (() -> Unit)?) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = Modifier
@@ -216,7 +218,7 @@ fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: Str
         ) {
             LeafThumb(imageUrl = imageUrl)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text(title, style = NunuType.cardTitle)
                 Text(scientificName, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = NunuColors.TextSecondary)
                 if (meta != null) Text(meta, fontSize = 13.sp, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
             }
@@ -231,7 +233,7 @@ fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: Str
 @Composable
 fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = modifier.fillMaxWidth(),
@@ -244,7 +246,7 @@ fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
 @Composable
 fun SectionCardPlain(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = modifier.fillMaxWidth(),
