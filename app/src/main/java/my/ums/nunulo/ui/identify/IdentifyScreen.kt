@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.identify
 
+import my.ums.nunulo.ui.components.shown
+import my.ums.nunulo.ui.components.PlantNameText
 import my.ums.nunulo.ui.theme.NunuType
 import my.ums.nunulo.ui.theme.NunuSpace
 import my.ums.nunulo.ui.theme.MIN_TOUCH
@@ -374,7 +376,8 @@ private fun LocationLine(fix: LocationFix?, source: PhotoSource) {
 @Composable
 private fun BestMatchCard(candidate: Candidate, match: PlantEntity?) {
     SectionCard {
-        Text(match?.localName ?: candidate.scientificName, style = NunuType.heading)
+        if (match != null) PlantNameText(match.shown(), NunuType.heading)
+        else Text(candidate.scientificName, style = NunuType.heading, fontStyle = FontStyle.Italic)
         if (match != null) {
             Text(candidate.scientificName, style = NunuType.body, fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary)
         }

@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.ui.components.shown
+import my.ums.nunulo.ui.components.PlantNameText
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -153,7 +155,7 @@ private fun DetailContent(vm: SightingDetailViewModel, item: MySighting, onBack:
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(NunuSpace.xs)) {
-            Text(item.plant?.localName ?: "Not in the library", style = NunuType.heading)
+            item.plant?.let { PlantNameText(it.shown(), NunuType.heading) } ?: Text("Not in the library", style = NunuType.heading)
             Text(
                 item.plant?.scientificName ?: row.apiSpecies ?: "Not identified", style = NunuType.body,
                 fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary,

@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.components
 
+import my.ums.nunulo.data.repository.ShownName
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -211,6 +212,8 @@ fun PlantRow(
     meta: String?,
     imageUrl: String? = null,
     imageAlignment: Alignment = Alignment.Center,
+    /** When given, the title follows the plant-name setting (italic, "local name" tag) instead of [title]. */
+    name: ShownName? = null,
     onClick: (() -> Unit)?,
 ) {
     Card(
@@ -228,8 +231,11 @@ fun PlantRow(
         ) {
             LeafThumb(imageUrl = imageUrl, alignment = imageAlignment)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = NunuType.cardTitle)
-                Text(scientificName, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = NunuColors.TextSecondary)
+                if (name != null) PlantNameText(name, NunuType.cardTitle) else Text(title, style = NunuType.cardTitle)
+                Text(
+                    scientificName, fontSize = 13.sp, color = NunuColors.TextSecondary,
+                    fontStyle = if (name?.italic == true) FontStyle.Normal else FontStyle.Italic,
+                )
                 if (meta != null) Text(meta, fontSize = 13.sp, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
             }
             if (onClick != null) {

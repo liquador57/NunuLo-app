@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui.map
 
+import my.ums.nunulo.data.repository.shownName
+import my.ums.nunulo.data.repository.NameMode
+import my.ums.nunulo.data.local.PlantEntity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,9 +37,15 @@ class MapViewModel(private val repo: MapRepository, private val library: Library
     var records by mutableStateOf<List<ReferenceLocalityEntity>>(emptyList())
         private set
 
-    /** Plant id → local name, for the filter and for naming a published record. */
-    var plantNames by mutableStateOf<Map<Long, String>>(emptyMap())
-        private set
+    /** Library plants by id, for the filter and for naming a published record. */
+    private var plantsById by mutableStateOf<Map<Long, PlantEntity>>(emptyMap())
+
+    /** The plant-name setting; the screen keeps it in step with LocalNameMode. */
+    var nameMode by mutableStateOf(NameMode.ENGLISH)
+
+    /** Plant id → name under the current setting, for the filter, records and sightings. */
+    val plantNames: Map<Long, String>
+        get() = plantsById.mapValues { (_, p) -> shownName(p.localName, p.scientificName, p.commonName, nameMode).text }
 
     /** Plant chosen in the filter; null = show all plants. */
     var filterPlantId by mutableStateOf<Long?>(null)
@@ -56,7 +65,7 @@ class MapViewModel(private val repo: MapRepository, private val library: Library
         viewModelScope.launch {
             library.referenceRecords(null).collect {
                 records = it
-                plantNames = library.plantsById().mapValues { (_, plant) -> plant.localName }
+                plantsById = library.plantsById()
             }
         }
     }
@@ -65,11 +74,11 @@ class MapViewModel(private val repo: MapRepository, private val library: Library
     val filteredRecords get() = records.filter { filterPlantId == null || it.plantId == filterPlantId }
     val filteredSightings get() = sightings.filter { filterPlantId == null || it.plantId == filterPlantId }
 
-    /** Plants that have something to show, for the filter menu: (plantId, localName), A to Z. */
+    /** Plants that have something to show, for the filter menu: (plantId, shown name), A to Z. */
     val plants: List<Pair<Long, String>>
         get() = (records.map { it.plantId } + sightings.map { it.plantId }).distinct()
             .mapNotNull { id -> plantNames[id]?.let { id to it } }
-            .sortedBy { it.second }
+            .sortedBy { it.second.lowercase() }
 
     /** Changes the plant filter. The details card closes, because that item may now be hidden. */
     fun choosePlant(plantId: Long?) {

@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui
 
+import my.ums.nunulo.ui.components.LocalSetNameMode
+import my.ums.nunulo.ui.components.LocalNameMode
+import androidx.compose.runtime.CompositionLocalProvider
 import my.ums.nunulo.ui.sightings.SightingDetailViewModel
 import my.ums.nunulo.ui.sightings.SightingDetailScreen
 import android.Manifest
@@ -152,6 +155,8 @@ fun NunuLoNavHost() {
         )
     }
 
+    val nameMode by container.nameModeStore.mode.collectAsStateWithLifecycle()
+
     BadgeRefreshEffects(appVm)
     PushPermissionEffect(appVm)
 
@@ -166,6 +171,10 @@ fun NunuLoNavHost() {
     val tabs = tabSpecsFor(session.profile?.role.takeIf { session.signedIn })
     val showTabs = tabs.any { it.route == currentRoute }
 
+    CompositionLocalProvider(
+        LocalNameMode provides nameMode,
+        LocalSetNameMode provides container.nameModeStore::set,
+    ) {
     Scaffold(
         containerColor = NunuColors.Page,
         bottomBar = {
@@ -175,6 +184,7 @@ fun NunuLoNavHost() {
         },
     ) { padding ->
         NunuLoGraph(nav, container, appVm, Modifier.padding(padding))
+    }
     }
 }
 

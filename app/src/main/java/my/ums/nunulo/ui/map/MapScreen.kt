@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.map
 
+import my.ums.nunulo.ui.components.LocalNameMode
 import android.content.Intent
 import android.graphics.Color
 import androidx.compose.foundation.BorderStroke
@@ -98,6 +99,9 @@ private val MAP_HELP = listOf(
 fun MapScreen(vm: MapViewModel, onOpenPlant: (Long) -> Unit) {
     // Key `Unit` = run once when the screen enters composition (each visit to the tab), not on every recomposition.
     LaunchedEffect(Unit) { vm.load() }
+    // Plant names follow the setting chosen on Home / Me / Library.
+    val nameMode = LocalNameMode.current
+    LaunchedEffect(nameMode) { vm.nameMode = nameMode }
 
     // `remember` with keys: the lists handed to the map only change when the data, the filter or a layer switch
     // changes. Opening a details card must not rebuild several hundred markers.
@@ -222,7 +226,9 @@ private fun BottomCard(vm: MapViewModel, nothingForPlant: Boolean, onOpenPlant: 
                 is MapSelection.Record -> RecordDetails(
                     selected.record, vm.plantNames[selected.record.plantId], onClose = { vm.selected = null }, onOpenPlant,
                 )
-                is MapSelection.Sighting -> SightingDetails(selected.sighting, onClose = { vm.selected = null }, onOpenPlant)
+                is MapSelection.Sighting -> SightingDetails(
+                    selected.sighting, vm.plantNames[selected.sighting.plantId], onClose = { vm.selected = null }, onOpenPlant,
+                )
                 null -> if (nothingForPlant) {
                     Text("No published records or confirmed sightings for this plant yet.", style = NunuType.body)
                 }
@@ -280,8 +286,13 @@ private fun RecordDetails(record: ReferenceLocalityEntity, plantName: String?, o
 
 /** Details of a tapped sighting: where, when, and which expert confirmed it. */
 @Composable
-private fun SightingDetails(sighting: PublicSighting, onClose: () -> Unit, onOpenPlant: (Long) -> Unit) {
-    CardTitle(sighting.localName, onClose)
+private fun SightingDetails(
+    sighting: PublicSighting,
+    plantName: String?,
+    onClose: () -> Unit,
+    onOpenPlant: (Long) -> Unit,
+) {
+    CardTitle(plantName ?: sighting.localName, onClose)
     Text(
         // take(10) keeps the yyyy-MM-dd part of the ISO timestamp.
         listOfNotNull(sighting.locationName, "confirmed ${sighting.confirmedAt.take(10)}").joinToString(" · "),

@@ -1,5 +1,11 @@
 package my.ums.nunulo.ui.home
 
+import my.ums.nunulo.ui.components.SectionCard
+import androidx.compose.ui.text.font.FontStyle
+import my.ums.nunulo.data.repository.shownName
+import my.ums.nunulo.ui.components.NameModePicker
+import my.ums.nunulo.ui.components.LocalSetNameMode
+import my.ums.nunulo.ui.components.LocalNameMode
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,9 +118,31 @@ private fun CitizenHome(data: HomeData, actions: HomeActions) {
         Text("Sign in to log sightings and earn points.", color = NunuColors.TextSecondary, style = NunuType.body)
         SecondaryButton("Sign in", onClick = actions.onSignIn)
     }
+    PlantNamesCard()
     Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.m)) {
         QuickCard(Icons.AutoMirrored.Filled.MenuBook, "Library", "Search by name or use", actions.onLibrary, Modifier.weight(1f))
         QuickCard(Icons.Filled.Map, "Map", "Where herbs grow", actions.onMap, Modifier.weight(1f))
+    }
+}
+
+/** The plant-name setting, with an example of how a plant will be named. */
+@Composable
+private fun PlantNamesCard() {
+    val mode = LocalNameMode.current
+    val setMode = LocalSetNameMode.current
+    // Misai kucing has all four kinds of name, so it shows the difference between the choices.
+    val example = shownName("Misai kucing", "Orthosiphon aristatus", "Misai kucing (Malay); cat's whiskers, Java tea (English)", mode)
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NunuSpace.m)) {
+            Column(Modifier.weight(1f)) {
+                Text("Plant names", style = NunuType.bodyStrong)
+                Text(
+                    "e.g. ${example.text}", style = NunuType.small, color = NunuColors.TextSecondary,
+                    fontStyle = if (example.italic) FontStyle.Italic else FontStyle.Normal,
+                )
+            }
+            NameModePicker(mode, setMode)
+        }
     }
 }
 

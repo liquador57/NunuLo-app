@@ -1,5 +1,13 @@
 package my.ums.nunulo.ui.library
 
+import androidx.compose.runtime.remember
+import my.ums.nunulo.data.repository.parseCommonNames
+import my.ums.nunulo.data.repository.shownName
+import my.ums.nunulo.ui.components.photoAlignment
+import my.ums.nunulo.ui.components.shown
+import my.ums.nunulo.ui.components.NameModePicker
+import my.ums.nunulo.ui.components.LocalSetNameMode
+import my.ums.nunulo.ui.components.LocalNameMode
 import my.ums.nunulo.ui.theme.NunuType
 import my.ums.nunulo.ui.theme.MIN_TOUCH
 import androidx.compose.material3.InputChip
@@ -57,6 +65,11 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
     val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
 
+    // Plants are listed A to Z by the name the setting shows (English by default).
+    val nameMode = LocalNameMode.current
+    val sorted = remember(plants, nameMode) {
+        plants.sortedBy { shownName(it.localName, it.scientificName, it.commonName, nameMode).text.lowercase() }
+    }
     // LazyColumn only composes the rows on screen, so a long library scrolls smoothly.
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -89,12 +102,17 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
         if (!filter.isEmpty) {
             item { ActiveFilters(filter, onChange = { vm.filter.value = it }) }
         }
-        item { OfflineCountLine(plants.size) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OfflineCountLine(plants.size, Modifier.weight(1f))
+                NameModePicker(nameMode, LocalSetNameMode.current, compact = true)
+            }
+        }
         if (plants.isEmpty()) {
             item { EmptyMessage(query, filter, onClearFilters = { vm.filter.value = LibraryFilter() }) }
         }
         // Stable keys let Compose keep each row's state when the list is re-filtered.
-        items(plants, key = { it.id }) { p -> LibraryPlantRow(p, onOpenPlant) }
+        items(sorted, key = { it.id }) { p -> LibraryPlantRow(p, onOpenPlant) }
     }
 }
 
@@ -114,8 +132,8 @@ private fun RecentSearchesRow(recent: List<String>, onPick: (String) -> Unit, on
 }
 
 @Composable
-private fun OfflineCountLine(count: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun OfflineCountLine(count: Int, modifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier) {
         Icon(Icons.Filled.CheckCircle, null, tint = NunuColors.Success, modifier = Modifier.size(16.dp))
         Text(
             "Works offline · $count ${if (count == 1) "plant" else "plants"} shown",
@@ -146,11 +164,15 @@ private fun EmptyMessage(query: String, filter: LibraryFilter, onClearFilters: (
 
 @Composable
 private fun LibraryPlantRow(p: PlantEntity, onOpenPlant: (Long) -> Unit) {
+    val name = p.shown()
     PlantRow(
         title = p.localName,
-        scientificName = p.scientificName,
+        // Under "Scientific" the second line gives the everyday name instead (English, else the traditional one).
+        scientificName = if (name.italic) parseCommonNames(p.commonName).english ?: p.localName else p.scientificName,
         meta = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo),
         imageUrl = p.imageUrl,
+        imageAlignment = photoAlignment(p.imageFocusY),
+        name = name,
         onClick = { onOpenPlant(p.id) },
     )
 }

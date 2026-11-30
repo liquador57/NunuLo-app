@@ -1,5 +1,8 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.data.repository.shownName
+import my.ums.nunulo.data.repository.NameMode
+import my.ums.nunulo.ui.components.LocalNameMode
 import my.ums.nunulo.ui.theme.NunuType
 import my.ums.nunulo.ui.theme.NunuSpace
 import my.ums.nunulo.ui.components.PhotoViewer
@@ -252,7 +255,7 @@ private fun MySightingCard(s: MySighting, photoUrl: String?, onOpen: () -> Unit,
         Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.m), verticalAlignment = Alignment.Top) {
             PhotoThumb(photoUrl, "Plant photo", onOpen = onViewPhoto, modifier = Modifier.size(72.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(NunuSpace.xs)) {
-                Text(sightingTitle(s), style = NunuType.bodyStrong)
+                Text(sightingTitle(s, LocalNameMode.current), style = NunuType.bodyStrong)
                 Text(s.row.apiSpecies ?: "No AI guess", style = NunuType.small, fontStyle = FontStyle.Italic,
                     color = NunuColors.TextSecondary)
                 Text(s.row.createdAt.take(10), style = NunuType.small, color = NunuColors.TextSecondary)
@@ -272,8 +275,8 @@ private fun MySightingCard(s: MySighting, photoUrl: String?, onOpen: () -> Unit,
 }
 
 /** Library name if matched; otherwise says whether Plant.id found anything at all. */
-private fun sightingTitle(s: MySighting): String {
-    val libraryName = s.plant?.localName
+private fun sightingTitle(s: MySighting, mode: NameMode): String {
+    val libraryName = s.plant?.let { shownName(it.localName, it.scientificName, it.commonName, mode).text }
     return when {
         libraryName != null -> libraryName
         s.row.apiSpecies == null -> "Not identified yet"

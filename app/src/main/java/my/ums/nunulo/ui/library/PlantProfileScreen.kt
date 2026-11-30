@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.library
 
+import my.ums.nunulo.ui.components.shown
+import my.ums.nunulo.ui.components.PlantNameText
 import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.theme.NunuType
 import androidx.compose.foundation.background
@@ -129,7 +131,12 @@ private fun PlantPhoto(plant: PlantEntity) {
 @Composable
 private fun PlantTitle(plant: PlantEntity) {
     Column {
-        Text(plant.localName, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        val name = plant.shown()
+        PlantNameText(name, NunuType.display, color = NunuColors.Deep)
+        // The other names are always listed, whichever one is the title.
+        if (name.text != plant.localName) {
+            Text("Traditional name: ${plant.localName}", color = NunuColors.TextSecondary, fontSize = 14.sp)
+        }
         Text(
             listOfNotNull(plant.scientificName, plant.family).joinToString(" · "),
             fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary, fontSize = 14.sp,
