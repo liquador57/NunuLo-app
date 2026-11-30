@@ -107,7 +107,8 @@ fun PhotoThumb(
             )
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(24.dp)
+                // Top corner: buttons never sit over the middle or bottom of a photo, where the plant usually is.
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
                     .background(NunuColors.Surface, CircleShape),
             ) {
                 Icon(Icons.Filled.OpenInFull, contentDescription = null, tint = NunuColors.Text, modifier = Modifier.size(14.dp))

@@ -1,5 +1,17 @@
 package my.ums.nunulo.ui.library
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import my.ums.nunulo.ui.components.photoAlignment
+import my.ums.nunulo.ui.components.PrimaryButton
+import my.ums.nunulo.ui.components.PhotoViewer
 import my.ums.nunulo.ui.components.shown
 import my.ums.nunulo.ui.components.PlantNameText
 import my.ums.nunulo.ui.components.SecondaryButton
@@ -63,24 +75,31 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> U
     val ui by vm.ui.collectAsStateWithLifecycle()
     val plant = ui.plant
 
-    Column(
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-    ) {
-        ScreenHeader("Plant profile", onBack = onBack) {
-            IconButton(onClick = { if (!vm.toggleSaved()) onSignIn() }) {
-                Icon(
-                    if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                    contentDescription = if (saved) "Remove from saved" else "Save plant",
-                    tint = NunuColors.Primary,
-                )
-            }
-        }
-        if (plant == null) {
+    var viewingPhoto by remember { mutableStateOf(false) }
+    if (plant == null) {
+        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            ScreenHeader("Plant profile", onBack = onBack)
             // `loaded` separates "Room has not answered yet" from "no plant with this id".
             Text(if (ui.loaded) "This plant is not in the library." else "Loading…", color = NunuColors.TextSecondary)
-        } else {
-            PlantPhoto(plant)
+        }
+        return
+    }
+    if (viewingPhoto && plant.imageUrl != null) {
+        PhotoViewer(listOf("Plant photo" to plant.imageUrl), 0, onClose = { viewingPhoto = false })
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        PlantPhoto(
+            plant, saved,
+            onBack = onBack,
+            onOpen = { viewingPhoto = true },
+            onToggleSaved = { if (!vm.toggleSaved()) onSignIn() },
+        )
+        Column(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 24.dp),
+        ) {
+            // Author, licence and source; the long file link stays in the data (and the admin editor), not on screen.
+            plant.imageCredit?.let { Text("Photo: ${shortCredit(it)}", style = NunuType.small, color = NunuColors.TextSecondary) }
             PlantTitle(plant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReviewPill(plant)
@@ -99,32 +118,49 @@ fun PlantProfileScreen(vm: PlantViewModel, onBack: () -> Unit, onSignIn: () -> U
             if (ui.names.isNotEmpty()) LocalNamesCard(ui.names)
             if (ui.lookAlikes.isNotEmpty()) LookAlikesCard(ui.lookAlikes)
             SourcesCard(ui.citations)
-            SecondaryButton("See it on the map", onClick = { onSeeOnMap(plant.id) })
+            PrimaryButton("See it on the map", onClick = { onSeeOnMap(plant.id) })
         }
     }
 }
 
-/** Leaf icon as a placeholder; the photo (if any) loads on top of it, so offline users still see something. */
+/**
+ * The plant's photo as a full-width square, cropped around the plant (its photo focus). Nothing is drawn over the
+ * plant: back, enlarge and save sit in small round buttons in the top corners. Tapping the photo opens it full
+ * screen. A leaf icon shows underneath while the photo loads (or when offline and not cached).
+ */
 @Composable
-private fun PlantPhoto(plant: PlantEntity) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(NunuColors.PrimarySoft),
-        ) {
-            Icon(Icons.Filled.Eco, null, tint = NunuColors.Primary, modifier = Modifier.size(40.dp))
-            if (plant.imageUrl != null) {
-                AsyncImage(
-                    plant.imageUrl, contentDescription = plant.localName, contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+private fun PlantPhoto(plant: PlantEntity, saved: Boolean, onBack: () -> Unit, onOpen: () -> Unit, onToggleSaved: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(NunuColors.LeafSoft)
+            .then(if (plant.imageUrl != null) Modifier.clickable(onClickLabel = "View photo", onClick = onOpen) else Modifier),
+    ) {
+        Icon(Icons.Filled.Eco, null, tint = NunuColors.Primary, modifier = Modifier.size(48.dp))
+        if (plant.imageUrl != null) {
+            AsyncImage(
+                plant.imageUrl, contentDescription = plant.localName, contentScale = ContentScale.Crop,
+                alignment = photoAlignment(plant.imageFocusY), modifier = Modifier.fillMaxSize(),
+            )
         }
-        plant.imageCredit?.let { Text("Photo: $it", style = NunuType.small, color = NunuColors.TextSecondary) }
+        PhotoCornerButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack, Modifier.align(Alignment.TopStart))
+        Row(Modifier.align(Alignment.TopEnd)) {
+            if (plant.imageUrl != null) PhotoCornerButton(Icons.Filled.OpenInFull, "View photo", onOpen)
+            PhotoCornerButton(
+                if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                if (saved) "Remove from saved" else "Save plant", onToggleSaved,
+            )
+        }
+    }
+}
+
+/** A round, slightly see-through button that sits in a corner of a photo, never over the plant in the middle. */
+@Composable
+private fun PhotoCornerButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.padding(8.dp).size(48.dp).background(NunuColors.Page.copy(alpha = 0.92f), CircleShape),
+    ) {
+        Icon(icon, contentDescription = description, tint = NunuColors.Deep, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -223,3 +259,7 @@ private fun citationText(c: PlantCitation): String {
     val page = c.page?.let { " $it" } ?: ""
     return "${c.author} (${c.year}). ${c.title}.$journal$page"
 }
+
+/** A photo credit without its web address in brackets: "A. Author, CC BY-SA 4.0, via Wikimedia Commons". */
+// The address runs to the closing bracket at the very end, because file names can contain brackets themselves.
+internal fun shortCredit(credit: String): String = credit.replace(Regex("""\s*\(https?://.*\)\s*$"""), "").trim()

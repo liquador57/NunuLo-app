@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.library
 
+import androidx.compose.foundation.layout.offset
+import my.ums.nunulo.ui.theme.LeafCorner
 import my.ums.nunulo.ui.theme.NunuShapes
 import my.ums.nunulo.ui.theme.Motion
 import androidx.compose.material3.FilterChipDefaults
@@ -80,6 +82,9 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
         plants.sortedBy { shownName(it.localName, it.scientificName, it.commonName, nameMode).text.lowercase() }
     }
     val intro = rememberListIntro()
+    // A pale leaf in the top corner; the list scrolls over it.
+    Box(Modifier.fillMaxSize()) {
+    LeafCorner(Modifier.align(Alignment.TopEnd).offset(x = 50.dp, y = (-30).dp).size(170.dp))
     // LazyColumn only composes the rows on screen, so a long library scrolls smoothly.
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -94,6 +99,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
                 placeholder = { Text("Search name, use or ailment") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 singleLine = true,
+                shape = NunuShapes.pill,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -125,6 +131,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
         itemsIndexed(sorted, key = { _, p -> p.id }) { i, p ->
             Box(Modifier.rowEnter(i, intro)) { LibraryPlantRow(p, onOpenPlant) }
         }
+    }
     }
 }
 

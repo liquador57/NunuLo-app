@@ -1,5 +1,17 @@
 package my.ums.nunulo.ui.home
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import my.ums.nunulo.ui.theme.pressScale
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.LeafFringe
+import my.ums.nunulo.ui.theme.LeafCorner
 import my.ums.nunulo.ui.components.SectionCard
 import androidx.compose.ui.text.font.FontStyle
 import my.ums.nunulo.data.repository.shownName
@@ -93,15 +105,18 @@ data class HomeActions(
 @Composable
 fun HomeScreen(data: HomeData, actions: HomeActions) {
     val session = data.session
-    Column(
-        verticalArrangement = Arrangement.spacedBy(NunuSpace.l),
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-    ) {
-        GreetingRow(session, data.unread, actions.onNotifications)
-        when (session.profile?.role.takeIf { session.signedIn }) {
-            "expert" -> ExpertHome(data, actions)
-            "admin" -> AdminHome(data, actions)
-            else -> CitizenHome(data, actions)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        HomeHeader(session, data, actions.onNotifications)
+        // The cards start just below the leaf tips, so the whole canopy edge stays visible.
+        Column(
+            verticalArrangement = Arrangement.spacedBy(NunuSpace.l),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+        ) {
+            when (session.profile?.role.takeIf { session.signedIn }) {
+                "expert" -> ExpertHome(data, actions)
+                "admin" -> AdminHome(data, actions)
+                else -> CitizenHome(data, actions)
+            }
         }
     }
 }
@@ -109,7 +124,6 @@ fun HomeScreen(data: HomeData, actions: HomeActions) {
 /** Guests and citizens: identify first, then their own sightings (or a sign-in prompt), then library and map. */
 @Composable
 private fun CitizenHome(data: HomeData, actions: HomeActions) {
-    OfflineStatusPill(data.plantCount, data.syncError)
     IdentifyCard(actions.onScan)
     if (data.session.signedIn) {
         SightingsSummaryCard(data.summary, actions.onMySightings)
@@ -120,8 +134,14 @@ private fun CitizenHome(data: HomeData, actions: HomeActions) {
     }
     PlantNamesCard()
     Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.m)) {
-        QuickCard(Icons.AutoMirrored.Filled.MenuBook, "Library", "Search by name or use", actions.onLibrary, Modifier.weight(1f))
-        QuickCard(Icons.Filled.Map, "Map", "Where herbs grow", actions.onMap, Modifier.weight(1f))
+        QuickCard(
+            "Library", "Search by name or use", NunuColors.LeafSoft, NunuColors.Deep, mirrored = false,
+            onClick = actions.onLibrary, modifier = Modifier.weight(1f),
+        )
+        QuickCard(
+            "Map", "Where herbs grow", NunuColors.Sand, Color(0xFF4A3410), mirrored = true,
+            onClick = actions.onMap, modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -177,32 +197,50 @@ private fun AdminHome(data: HomeData, actions: HomeActions) {
     ScanRow(actions.onScan)
 }
 
-/** "Welcome, <name>" plus the notification bell (signed-in users only) with its unread badge. */
+/**
+ * The green header: app name, notification bell (signed-in users), "Welcome, <name>" and the offline-library pill,
+ * with two pale leaves in its corners and a fringe of hanging leaves along its bottom edge.
+ */
 @Composable
-private fun GreetingRow(session: SessionUi, unread: Int, onNotifications: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Welcome,", color = NunuColors.TextSecondary, style = NunuType.body)
-            Text(session.profile?.displayName ?: "Guest", style = NunuType.title)
-        }
-        if (session.signedIn) {
-            IconButton(onClick = onNotifications) {
-                BadgedBox(badge = {
-                    if (unread > 0) Badge { Text(if (unread > 99) "99+" else unread.toString()) }
-                }) {
-                    val description = if (unread > 0) "Notifications, $unread unread" else "Notifications"
-                    Icon(Icons.Filled.Notifications, contentDescription = description)
+private fun HomeHeader(session: SessionUi, data: HomeData, onNotifications: () -> Unit) {
+    Column {
+        Box(Modifier.fillMaxWidth().background(NunuColors.Primary)) {
+            LeafCorner(Modifier.align(Alignment.TopEnd).offset(x = 40.dp, y = (-24).dp).size(150.dp), HeaderLeaf)
+            LeafCorner(Modifier.align(Alignment.BottomStart).offset(x = (-40).dp, y = 30.dp).size(130.dp), HeaderLeaf, mirrored = true)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(NunuSpace.xs),
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = MIN_TOUCH)) {
+                    Text("NunuLo", style = NunuType.cardTitle.copy(fontSize = 22.sp), color = NunuColors.Page, modifier = Modifier.weight(1f))
+                    if (session.signedIn) {
+                        IconButton(onClick = onNotifications) {
+                            BadgedBox(badge = {
+                                if (data.unread > 0) Badge { Text(if (data.unread > 99) "99+" else data.unread.toString()) }
+                            }) {
+                                val description = if (data.unread > 0) "Notifications, ${data.unread} unread" else "Notifications"
+                                Icon(Icons.Filled.Notifications, contentDescription = description, tint = NunuColors.Page)
+                            }
+                        }
+                    }
                 }
+                Text("Welcome,", color = Color(0xFFCFE3C4), style = NunuType.body, modifier = Modifier.padding(top = NunuSpace.s))
+                Text(session.profile?.displayName ?: "Guest", style = NunuType.displayMedium, color = Color.White)
+                Box(Modifier.padding(top = NunuSpace.s)) { OfflineStatusPill(data.plantCount, data.syncError) }
             }
         }
+        LeafFringe(Modifier, NunuColors.Primary)
     }
 }
+
+/** Leaves drawn on the green header: a slightly lighter green, so they read as foliage, not as content. */
+private val HeaderLeaf = Color(0xFF2E7A50)
 
 /** Green pill when the plant library is on the phone (works offline), amber when it has never downloaded. */
 @Composable
 private fun OfflineStatusPill(plantCount: Int, syncError: Boolean) {
     val offlineReady = plantCount > 0
-    val tint = if (offlineReady) NunuColors.Success else NunuColors.Warning
+    val tint = if (offlineReady) NunuColors.Deep else NunuColors.Warning
     val message = when {
         offlineReady && syncError -> "Offline · showing $plantCount saved plants"
         offlineReady -> "Library offline · $plantCount plants"
@@ -212,7 +250,7 @@ private fun OfflineStatusPill(plantCount: Int, syncError: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NunuSpace.s),
         modifier = Modifier
-            .background(if (offlineReady) NunuColors.SuccessSoft else NunuColors.WarningSoft, RoundedCornerShape(50))
+            .background(if (offlineReady) Color(0xFFCFE8B8) else NunuColors.WarningSoft, NunuShapes.pill)
             .padding(horizontal = NunuSpace.m, vertical = NunuSpace.s),
     ) {
         Icon(if (offlineReady) Icons.Filled.CheckCircle else Icons.Filled.CloudOff, null, tint = tint, modifier = Modifier.size(16.dp))
@@ -223,15 +261,29 @@ private fun OfflineStatusPill(plantCount: Int, syncError: Boolean) {
 /** The big green call-to-action card that opens the Scan screen. */
 @Composable
 private fun IdentifyCard(onScan: () -> Unit) {
+    val press = remember { MutableInteractionSource() }
     Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = NunuColors.Primary),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onScan),
+        shape = NunuShapes.leaf(36.dp, 8.dp),
+        colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        modifier = Modifier.fillMaxWidth().pressScale(press)
+            .clickable(interactionSource = press, indication = LocalIndication.current, onClick = onScan),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
-            IconCircle(Icons.Filled.PhotoCamera, NunuColors.PrimarySoft, NunuColors.Primary, size = 48)
-            Text("Identify a plant", color = Color.White, style = NunuType.title)
-            Text("Take a photo to match it with the library", color = Color.White, style = NunuType.body)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(NunuSpace.l),
+            modifier = Modifier.padding(20.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(64.dp).background(NunuColors.Sun, NunuShapes.leaf(32.dp, 8.dp)),
+            ) {
+                Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = NunuColors.Deep, modifier = Modifier.size(28.dp))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(NunuSpace.xs)) {
+                Text("Identify a plant", style = NunuType.cardTitle.copy(fontSize = 20.sp), color = NunuColors.Text)
+                Text("Snap a leaf or flower to match it with the library", style = NunuType.small, color = NunuColors.TextSecondary)
+            }
         }
     }
 }
@@ -271,7 +323,8 @@ private fun CountTile(count: Int, label: String, background: Color, foreground: 
 @Composable
 private fun BigCountCard(count: Int, label: String, onClick: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = NunuShapes.leaf(36.dp, 8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Primary),
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     ) {
@@ -328,13 +381,34 @@ private fun ScanRow(onScan: () -> Unit) {
     }
 }
 
-/** Small white shortcut card: icon, title and one-line subtitle. */
+/**
+ * A shortcut tile (Library, Map): coloured leaf shape with a pale leaf in its corner. The two tiles side by side
+ * mirror each other ([mirrored]).
+ */
 @Composable
-private fun QuickCard(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier) {
-    WhiteCard(modifier.clickable(onClick = onClick)) {
-        Icon(icon, null, tint = NunuColors.Primary)
-        Text(title, style = NunuType.bodyStrong)
-        Text(subtitle, color = NunuColors.TextSecondary, style = NunuType.small)
+private fun QuickCard(
+    title: String,
+    subtitle: String,
+    background: Color,
+    ink: Color,
+    mirrored: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val press = remember { MutableInteractionSource() }
+    val shape = NunuShapes.leaf(28.dp, 6.dp, mirrored)
+    Box(
+        modifier = modifier.height(108.dp).pressScale(press).clip(shape).background(background)
+            .clickable(interactionSource = press, indication = LocalIndication.current, onClick = onClick),
+    ) {
+        LeafCorner(
+            Modifier.align(Alignment.TopEnd).offset(x = 16.dp, y = (-14).dp).size(84.dp),
+            color = ink.copy(alpha = 0.12f),
+        )
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+            Text(title, style = NunuType.cardTitle, color = ink)
+            Text(subtitle, style = NunuType.small, color = ink.copy(alpha = 0.85f))
+        }
     }
 }
 
@@ -342,7 +416,7 @@ private fun QuickCard(icon: ImageVector, title: String, subtitle: String, onClic
 @Composable
 private fun WhiteCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = modifier.fillMaxWidth(),

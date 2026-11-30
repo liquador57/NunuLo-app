@@ -263,14 +263,14 @@ fun PlantRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            LeafThumb(imageUrl = imageUrl, alignment = imageAlignment)
+            LeafThumb(size = 64, imageUrl = imageUrl, alignment = imageAlignment)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (name != null) PlantNameText(name, NunuType.cardTitle) else Text(title, style = NunuType.cardTitle)
                 Text(
-                    scientificName, fontSize = 13.sp, color = NunuColors.TextSecondary,
+                    scientificName, style = NunuType.small, color = NunuColors.TextSecondary,
                     fontStyle = if (name?.italic == true) FontStyle.Normal else FontStyle.Italic,
                 )
-                if (meta != null) Text(meta, fontSize = 13.sp, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
+                if (meta != null) Text(meta, style = NunuType.small, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
             }
             if (onClick != null) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = NunuColors.TextSecondary)

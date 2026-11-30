@@ -44,42 +44,41 @@ fun LeafCorner(modifier: Modifier, color: Color = NunuColors.LeafSoft, mirrored:
 }
 
 /**
- * A row of leaves hanging from the top edge, in [color] (the header's colour), so a header seems to end in foliage.
- * It fills its width; its height is the longest leaf (about 52 dp). Leaf lengths follow a fixed pattern, so the
- * fringe looks the same on every visit.
+ * The canopy edge under a header: leaves hanging from the top edge in [color] (the header's colour), each wide
+ * where it joins the header and tapering to a point, touching its neighbours so the edge reads as foliage rather
+ * than a comb. Tip lengths follow a fixed pattern (18–38 dp), so the edge looks the same on every visit.
  */
 @Composable
 fun LeafFringe(modifier: Modifier, color: Color) {
-    Canvas(modifier.fillMaxWidth().height(54.dp)) {
+    Canvas(modifier.fillMaxWidth().height(40.dp)) {
         val unit = 1.dp.toPx()
-        // A thin band joins the leaves to the header above.
-        drawRect(color, size = size.copy(height = 4 * unit))
         // Pairs of (width, length) in dp, repeated across the screen.
-        val pattern = listOf(16f to 42f, 16f to 52f, 12f to 32f, 16f to 46f, 10f to 28f, 18f to 50f, 12f to 30f)
-        val vein = color.lighten(0.12f)
-        var left = -4 * unit
+        val pattern = listOf(30f to 30f, 24f to 20f, 34f to 38f, 26f to 24f, 30f to 34f, 22f to 18f, 32f to 28f)
+        val vein = color.lighten(0.14f)
+        var left = -6 * unit
         var i = 0
         while (left < size.width) {
             val (wDp, lenDp) = pattern[i % pattern.size]
-            val lw = wDp * unit
+            val w = wDp * unit
             val len = lenDp * unit
-            val cx = left + lw / 2
+            val cx = left + w / 2
+            // Leans a little left or right, alternately, so the row looks natural.
+            val lean = if (i % 2 == 0) 0.08f else -0.08f
             val leaf = Path().apply {
-                moveTo(cx - lw * 0.35f, 0f)
-                cubicTo(cx - lw * 0.75f, len * 0.40f, cx - lw * 0.30f, len * 0.85f, cx + lw * 0.10f, len)
-                cubicTo(cx + lw * 0.55f, len * 0.60f, cx + lw * 0.55f, len * 0.20f, cx + lw * 0.35f, 0f)
+                moveTo(cx - w / 2, 0f)
+                cubicTo(cx - w / 2, len * 0.45f, cx - w * 0.2f, len * 0.80f, cx + w * lean, len)
+                cubicTo(cx + w * 0.2f, len * 0.80f, cx + w / 2, len * 0.45f, cx + w / 2, 0f)
                 close()
             }
             drawPath(leaf, color)
-            // Every third leaf shows a faint midrib, enough to read as foliage without clutter.
-            if (i % 3 == 1) {
+            if (i % 2 == 1) {
                 val rib = Path().apply {
-                    moveTo(cx, 2 * unit)
-                    cubicTo(cx + lw * 0.02f, len * 0.4f, cx + lw * 0.05f, len * 0.75f, cx + lw * 0.10f, len * 0.97f)
+                    moveTo(cx, 0f)
+                    quadraticTo(cx + w * lean * 0.5f, len * 0.6f, cx + w * lean, len * 0.95f)
                 }
                 drawPath(rib, vein, style = Stroke(width = 1.2f * unit))
             }
-            left += lw + 10 * unit
+            left += w - 4 * unit
             i++
         }
     }
@@ -99,7 +98,7 @@ private fun LeafCornerPreview() {
     Box { LeafCorner(Modifier.size(140.dp)) }
 }
 
-@Preview(widthDp = 390, heightDp = 60)
+@Preview(widthDp = 390, heightDp = 44)
 @Composable
 private fun LeafFringePreview() {
     LeafFringe(Modifier, NunuColors.Primary)

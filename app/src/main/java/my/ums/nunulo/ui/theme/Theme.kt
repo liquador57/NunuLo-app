@@ -111,18 +111,18 @@ object NunuSpace {
  */
 object NunuType {
     /** Big serif names: the plant on its profile and on the identify result. */
-    val display = TextStyle(fontFamily = NunuFonts.Display, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    val display = TextStyle(fontFamily = NunuFonts.Display, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
     /** The user's name on the Home header. */
-    val displayMedium = TextStyle(fontFamily = NunuFonts.Display, fontSize = 34.sp, fontWeight = FontWeight.Medium)
-    val title = TextStyle(fontFamily = NunuFonts.Display, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    val displayMedium = TextStyle(fontFamily = NunuFonts.Display, fontSize = 34.sp, fontWeight = FontWeight.Medium, lineHeight = 40.sp)
+    val title = TextStyle(fontFamily = NunuFonts.Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
     /** Serif card titles ("Identify a plant", plant names in lists). */
-    val cardTitle = TextStyle(fontFamily = NunuFonts.Display, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    val heading = TextStyle(fontFamily = NunuFonts.Body, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-    val body = TextStyle(fontFamily = NunuFonts.Body, fontSize = 16.sp)
-    val bodyStrong = TextStyle(fontFamily = NunuFonts.Body, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    val small = TextStyle(fontFamily = NunuFonts.Body, fontSize = 13.sp)
+    val cardTitle = TextStyle(fontFamily = NunuFonts.Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
+    val heading = TextStyle(fontFamily = NunuFonts.Body, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp)
+    val body = TextStyle(fontFamily = NunuFonts.Body, fontSize = 16.sp, lineHeight = 22.sp)
+    val bodyStrong = TextStyle(fontFamily = NunuFonts.Body, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp)
+    val small = TextStyle(fontFamily = NunuFonts.Body, fontSize = 13.sp, lineHeight = 18.sp)
     /** Small upper-case section labels ("TRADITIONAL USES", "POSSIBLE MATCHES"). */
-    val label = TextStyle(fontFamily = NunuFonts.Body, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+    val label = TextStyle(fontFamily = NunuFonts.Body, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, lineHeight = 18.sp)
 }
 
 /** Height of the main buttons: tall enough to hit one-handed outdoors. */
@@ -150,24 +150,27 @@ private val colors = lightColorScheme(
     errorContainer = NunuColors.DangerSoft,
 )
 
-/** Material's text styles, all switched to Inter so built-in components (fields, menus, dialogs) match. */
+/**
+ * Material's text styles switched to the NunuLo fonts so built-in components (fields, menus, dialogs) match, with
+ * Material's extra letter spacing removed: Inter is already spaced for small sizes.
+ */
 private val typography = Typography().let { base ->
     Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = NunuFonts.Display),
-        displayMedium = base.displayMedium.copy(fontFamily = NunuFonts.Display),
-        displaySmall = base.displaySmall.copy(fontFamily = NunuFonts.Display),
-        headlineLarge = base.headlineLarge.copy(fontFamily = NunuFonts.Display),
-        headlineMedium = base.headlineMedium.copy(fontFamily = NunuFonts.Display),
-        headlineSmall = base.headlineSmall.copy(fontFamily = NunuFonts.Display),
-        titleLarge = base.titleLarge.copy(fontFamily = NunuFonts.Display),
-        titleMedium = base.titleMedium.copy(fontFamily = NunuFonts.Body),
-        titleSmall = base.titleSmall.copy(fontFamily = NunuFonts.Body),
-        bodyLarge = base.bodyLarge.copy(fontFamily = NunuFonts.Body),
-        bodyMedium = base.bodyMedium.copy(fontFamily = NunuFonts.Body),
-        bodySmall = base.bodySmall.copy(fontFamily = NunuFonts.Body),
-        labelLarge = base.labelLarge.copy(fontFamily = NunuFonts.Body),
-        labelMedium = base.labelMedium.copy(fontFamily = NunuFonts.Body),
-        labelSmall = base.labelSmall.copy(fontFamily = NunuFonts.Body),
+        displayLarge = base.displayLarge.copy(fontFamily = NunuFonts.Display, letterSpacing = 0.sp),
+        displayMedium = base.displayMedium.copy(fontFamily = NunuFonts.Display, letterSpacing = 0.sp),
+        displaySmall = base.displaySmall.copy(fontFamily = NunuFonts.Display, letterSpacing = 0.sp),
+        headlineLarge = base.headlineLarge.copy(fontFamily = NunuFonts.Display, letterSpacing = 0.sp),
+        headlineMedium = base.headlineMedium.copy(fontFamily = NunuFonts.Display, letterSpacing = 0.sp),
+        headlineSmall = base.headlineSmall.copy(fontFamily = NunuFonts.Display, letterSpacing = 0.sp),
+        titleLarge = base.titleLarge.copy(fontFamily = NunuFonts.Display, letterSpacing = 0.sp),
+        titleMedium = base.titleMedium.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
+        titleSmall = base.titleSmall.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
+        bodyLarge = base.bodyLarge.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
+        bodyMedium = base.bodyMedium.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
+        bodySmall = base.bodySmall.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
+        labelLarge = base.labelLarge.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
+        labelMedium = base.labelMedium.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
+        labelSmall = base.labelSmall.copy(fontFamily = NunuFonts.Body, letterSpacing = 0.sp),
     )
 }
 

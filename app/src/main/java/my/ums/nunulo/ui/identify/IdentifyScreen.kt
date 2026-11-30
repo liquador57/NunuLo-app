@@ -357,7 +357,10 @@ private fun ResultContent(ui: IdentifyResultUi, vm: IdentifyViewModel) {
     }
     PhotoPreview(ui.photo)
     LocationLine(ui.fix, ui.source)
-    Text("Possible matches", style = NunuType.heading)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("POSSIBLE MATCHES", style = NunuType.label, color = NunuColors.TextSecondary, modifier = Modifier.weight(1f))
+        ui.outcome.remaining?.let { Text("$it identifications left today", style = NunuType.small, color = NunuColors.TextSecondary) }
+    }
 
     // The warning depends on the AI's best guess, not on whichever candidate the user has picked.
     val top = ui.outcome.candidates.first()
@@ -407,8 +410,8 @@ private fun LocationLine(fix: LocationFix?, source: PhotoSource) {
 @Composable
 private fun BestMatchCard(candidate: Candidate, match: PlantEntity?) {
     SectionCard {
-        if (match != null) PlantNameText(match.shown(), NunuType.heading)
-        else Text(candidate.scientificName, style = NunuType.heading, fontStyle = FontStyle.Italic)
+        if (match != null) PlantNameText(match.shown(), NunuType.title, color = NunuColors.Deep)
+        else Text(candidate.scientificName, style = NunuType.title, color = NunuColors.Deep, fontStyle = FontStyle.Italic)
         if (match != null) {
             Text(candidate.scientificName, style = NunuType.body, fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary)
         }
