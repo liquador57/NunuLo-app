@@ -1,12 +1,13 @@
 package my.ums.nunulo.ui.theme
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -23,7 +24,8 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun LeafCorner(modifier: Modifier, color: Color = NunuColors.LeafSoft, mirrored: Boolean = false) {
-    Canvas(modifier) {
+    // Same as Canvas(modifier), but the paths are built once per size and reused on every redraw.
+    Spacer(modifier.drawWithCache {
         val w = size.width
         val h = size.height
         // x as a fraction of the width, flipped when mirrored.
@@ -34,13 +36,17 @@ fun LeafCorner(modifier: Modifier, color: Color = NunuColors.LeafSoft, mirrored:
             cubicTo(x(0.05f), h * 0.70f, x(0.10f), h * 0.25f, x(0.55f), 0f)
             close()
         }
-        drawPath(leaf, color)
         val rib = Path().apply {
             moveTo(x(0.55f), h * 0.03f)
             cubicTo(x(0.58f), h * 0.35f, x(0.54f), h * 0.70f, x(0.45f), h * 0.98f)
         }
-        drawPath(rib, color.copy(alpha = 1f).darken(0.06f), style = Stroke(width = 2.dp.toPx()))
-    }
+        val ribColor = color.copy(alpha = 1f).darken(0.06f)
+        val ribStroke = Stroke(width = 2.dp.toPx())
+        onDrawBehind {
+            drawPath(leaf, color)
+            drawPath(rib, ribColor, style = ribStroke)
+        }
+    })
 }
 
 /**
@@ -50,11 +56,15 @@ fun LeafCorner(modifier: Modifier, color: Color = NunuColors.LeafSoft, mirrored:
  */
 @Composable
 fun LeafFringe(modifier: Modifier, color: Color) {
-    Canvas(modifier.fillMaxWidth().height(40.dp)) {
+    // Same as Canvas(...), but the leaf paths are built once per size and reused on every redraw.
+    Spacer(modifier.fillMaxWidth().height(40.dp).drawWithCache {
         val unit = 1.dp.toPx()
         // Pairs of (width, length) in dp, repeated across the screen.
         val pattern = listOf(30f to 30f, 24f to 20f, 34f to 38f, 26f to 24f, 30f to 34f, 22f to 18f, 32f to 28f)
         val vein = color.lighten(0.14f)
+        val veinStroke = Stroke(width = 1.2f * unit)
+        // Each leaf, with its rib on every second one, in drawing order.
+        val leaves = mutableListOf<Pair<Path, Path?>>()
         var left = -6 * unit
         var i = 0
         while (left < size.width) {
@@ -70,18 +80,23 @@ fun LeafFringe(modifier: Modifier, color: Color) {
                 cubicTo(cx + w * 0.2f, len * 0.80f, cx + w / 2, len * 0.45f, cx + w / 2, 0f)
                 close()
             }
-            drawPath(leaf, color)
-            if (i % 2 == 1) {
-                val rib = Path().apply {
+            val rib = if (i % 2 == 1) {
+                Path().apply {
                     moveTo(cx, 0f)
                     quadraticTo(cx + w * lean * 0.5f, len * 0.6f, cx + w * lean, len * 0.95f)
                 }
-                drawPath(rib, vein, style = Stroke(width = 1.2f * unit))
-            }
+            } else null
+            leaves += leaf to rib
             left += w - 4 * unit
             i++
         }
-    }
+        onDrawBehind {
+            leaves.forEach { (leaf, rib) ->
+                drawPath(leaf, color)
+                if (rib != null) drawPath(rib, vein, style = veinStroke)
+            }
+        }
+    })
 }
 
 /** [this] colour moved [amount] (0–1) towards black. */

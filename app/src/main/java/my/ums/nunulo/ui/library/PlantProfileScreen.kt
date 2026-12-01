@@ -262,4 +262,5 @@ private fun citationText(c: PlantCitation): String {
 
 /** A photo credit without its web address in brackets: "A. Author, CC BY-SA 4.0, via Wikimedia Commons". */
 // The address runs to the closing bracket at the very end, because file names can contain brackets themselves.
-internal fun shortCredit(credit: String): String = credit.replace(Regex("""\s*\(https?://.*\)\s*$"""), "").trim()
+private val CREDIT_URL = Regex("""\s*\(https?://.*\)\s*$""")
+internal fun shortCredit(credit: String): String = credit.replace(CREDIT_URL, "").trim()

@@ -128,7 +128,8 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
             item { EmptyMessage(query, filter, onClearFilters = { vm.filter.value = LibraryFilter() }) }
         }
         // Stable keys let Compose keep each row's state when the list is re-filtered.
-        itemsIndexed(sorted, key = { _, p -> p.id }) { i, p ->
+        // contentType: plant rows are reused for each other, not for the header items above.
+        itemsIndexed(sorted, key = { _, p -> p.id }, contentType = { _, _ -> "plant" }) { i, p ->
             Box(Modifier.rowEnter(i, intro)) { LibraryPlantRow(p, onOpenPlant) }
         }
     }

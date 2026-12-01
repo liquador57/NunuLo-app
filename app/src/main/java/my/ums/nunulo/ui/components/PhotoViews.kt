@@ -186,6 +186,10 @@ private fun ZoomablePhoto(model: Any?, label: String, onZoomChange: (Boolean) ->
             .fillMaxSize()
             // canPan = only when zoomed, so a one-finger swipe at normal size still turns the page.
             .transformable(transform, canPan = { scale > 1f })
-            .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y),
+            // Read inside the layer block, so a pinch only redraws the photo instead of recomposing it every frame.
+            .graphicsLayer {
+                scaleX = scale; scaleY = scale
+                translationX = offset.x; translationY = offset.y
+            },
     )
 }

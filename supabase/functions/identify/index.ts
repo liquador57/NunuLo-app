@@ -29,8 +29,10 @@ Deno.serve(async (req) => {
 
   // Records what Plant.id suggested and what the gate decided (service role), so a sighting's confidence can be
   // checked against it by the database instead of trusting the number the phone sends.
+  // The user lookup is started below, before the Plant.id call, so it runs while Plant.id works.
+  let userLookup: ReturnType<typeof supabase.auth.getUser> | null = null;
   const record = async (suggestions: Suggestion[], isPlant: number | null, outcome: Outcome) => {
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user } } = await (userLookup ?? supabase.auth.getUser());
     if (!user) return;
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     const { data: last } = await admin.from("identify_requests").select("id")
@@ -44,6 +46,8 @@ Deno.serve(async (req) => {
   let body: { image?: string; latitude?: number; longitude?: number };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
   if (!body.image || body.image.length > 8_000_000) return json({ error: "Missing or oversized image" }, 400);
+  userLookup = supabase.auth.getUser();
+  userLookup.catch(() => {}); // no unhandled rejection if we return early; record() still sees the error
 
   const apiKey = Deno.env.get("PLANT_ID_API_KEY") ?? "";
   if (!apiKey) {

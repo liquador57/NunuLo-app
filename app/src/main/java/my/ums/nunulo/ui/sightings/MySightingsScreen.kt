@@ -220,14 +220,15 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighti
                 "They upload automatically when you are back online.", NunuColors.InfoSoft, NunuColors.Info)
         }
         // "q" prefix keeps local queue ids from clashing with server ids in the same list.
-        items(queued, key = { "q" + it.id }) { q ->
+        // contentType: each kind of card is only reused for the same kind.
+        items(queued, key = { "q" + it.id }, contentType = { "queued" }) { q ->
             QueuedSightingCard(q, onDiscard = { vm.discard(q.id) })
         }
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
         if (!vm.loading && vm.items.isEmpty() && pending == 0) {
             item { Text("No sightings yet. Identify a plant and log it to earn points.", color = NunuColors.TextSecondary) }
         }
-        itemsIndexed(vm.items, key = { _, s -> s.row.id }) { i, s ->
+        itemsIndexed(vm.items, key = { _, s -> s.row.id }, contentType = { _, _ -> "sighting" }) { i, s ->
             val photo = vm.photoUrls[s.row.id]
             Box(Modifier.rowEnter(i, intro)) {
                 MySightingCard(

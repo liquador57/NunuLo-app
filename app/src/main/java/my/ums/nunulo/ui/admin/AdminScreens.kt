@@ -326,7 +326,8 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     }
     if (addingExpert) {
         AddExpertDialog(
-            candidates = vm.users.filter { it.role == "citizen" },
+            // Kept until the user list changes, so the open dialog is not recomposed with a fresh copy each time.
+            candidates = remember(vm.users) { vm.users.filter { it.role == "citizen" } },
             onSave = { user, form, isDemo -> addingExpert = false; vm.enterExpert(user, form, isDemo) },
             onDismiss = { addingExpert = false },
         )

@@ -68,7 +68,8 @@ Deno.serve(async (req) => {
 
   const bearer = await accessToken(sa);
   let sent = 0;
-  for (const { token } of tokens) {
+  // One request per phone, all sent at the same time.
+  await Promise.all(tokens.map(async ({ token }) => {
     const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
@@ -81,11 +82,11 @@ Deno.serve(async (req) => {
         },
       }),
     });
-    if (res.ok) { sent++; continue; }
+    if (res.ok) { sent++; return; }
     const body = await res.text();
     console.log("send-push: FCM error", res.status, body.slice(0, 200));
     // The app was uninstalled or the token expired: forget it.
     if (res.status === 404 || body.includes("UNREGISTERED")) await db.from("device_tokens").delete().eq("token", token);
-  }
+  }));
   return json({ sent });
 });

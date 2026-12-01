@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.map
 
+import android.graphics.drawable.Drawable
 import my.ums.nunulo.ui.theme.NunuShapes
 import my.ums.nunulo.ui.theme.Motion
 import androidx.compose.animation.core.tween
@@ -386,8 +387,10 @@ private fun OsmMap(
             })
         }
         // Sightings are added after the records, so a pin is drawn on top of a square at the same place.
+        // Like the square, one green pin drawable is shared by every exact sighting marker.
+        val pin = sightingPin(map)
         sightings.forEach { s ->
-            map.overlays.add(if (s.isBlurred) blurredAreaOverlay(map, s, onSelect) else exactMarker(map, s, onSelect))
+            map.overlays.add(if (s.isBlurred) blurredAreaOverlay(map, s, onSelect) else exactMarker(map, s, pin, onSelect))
         }
         map.invalidate() // Redraw now that the overlays changed.
     })
@@ -410,15 +413,17 @@ private fun blurredAreaOverlay(map: MapView, s: PublicSighting, onSelect: (MapSe
         setOnClickListener { _, _, _ -> onSelect(MapSelection.Sighting(s)); true }
     }
 
+/** osmdroid's own pin, tinted to the app's green. `mutate` keeps the tint from leaking to osmdroid's default pin. */
+private fun sightingPin(map: MapView): Drawable? =
+    ContextCompat.getDrawable(map.context, org.osmdroid.library.R.drawable.marker_default)?.mutate()?.apply {
+        setTint(NunuColors.Primary.toArgb())
+    }
+
 /** A green pin at the exact sighting location. The click listener returns true to say the tap was handled. */
-private fun exactMarker(map: MapView, s: PublicSighting, onSelect: (MapSelection) -> Unit): Overlay =
+private fun exactMarker(map: MapView, s: PublicSighting, pin: Drawable?, onSelect: (MapSelection) -> Unit): Overlay =
     Marker(map).apply {
         position = GeoPoint(s.latitude, s.longitude)
-        // osmdroid's own pin, tinted to the app's green. `mutate` keeps the tint from leaking to other markers.
-        ContextCompat.getDrawable(map.context, org.osmdroid.library.R.drawable.marker_default)?.mutate()?.let {
-            it.setTint(NunuColors.Primary.toArgb())
-            icon = it
-        }
+        pin?.let { icon = it }
         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
         title = s.localName
         setOnMarkerClickListener { _, _ -> onSelect(MapSelection.Sighting(s)); true }

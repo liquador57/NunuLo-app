@@ -31,7 +31,8 @@ data class LocationFix(
 
 /** One-shot location reader; returns null instead of throwing when there is no permission or no fix. */
 class LocationProvider(private val context: Context) {
-    private val client = LocationServices.getFusedLocationProviderClient(context)
+    // Created on first use, not when the app starts: most launches never read a GPS fix.
+    private val client by lazy { LocationServices.getFusedLocationProviderClient(context) }
 
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||

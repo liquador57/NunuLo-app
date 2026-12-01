@@ -12,7 +12,10 @@ import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,6 +35,7 @@ import my.ums.nunulo.data.remote.ReviewRow
 import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.work.SightingUploadWorker
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.minutes
 
 // Repository layer for the user's own sightings: the offline upload queue (Room `pending_sightings` table +
@@ -48,6 +52,8 @@ const val PHOTO_BUCKET = "sighting-photos"
  */
 private val uploadLock = Mutex()
 private const val TAG = "NunuLo"
+/** How long a signed photo link is reused: 10 minutes, so every link handed out has 20+ minutes left. */
+private const val SIGNED_URL_REUSE_MS = 10 * 60 * 1000L
 
 /** A photo on its way to becoming a sighting: how it was taken, where, and what the AI made of it. */
 data class SightingDraft(
@@ -105,6 +111,8 @@ class SightingRepository(
 ) {
     /** Number of sightings still waiting on the phone (shown as a badge). */
     val pendingCount: Flow<Int> = dao.observeCount()
+        // The upload saves progress on the row after every step; the count only changes when a row comes or goes.
+        .distinctUntilChanged()
 
     /** Queued sightings not uploaded yet (shown so they can be discarded). */
     val pendingItems: Flow<List<PendingSightingEntity>> = dao.observeAll()
@@ -124,11 +132,15 @@ class SightingRepository(
         claimText: String?,
     ) {
         // Keep the photo in app storage (the cache can be cleared before upload).
-        val dir = File(context.filesDir, "pending").apply { mkdirs() }
-        val kept = File(dir, draft.photo.name)
-        if (!kept.exists()) draft.photo.copyTo(kept)
-        val keptContext = contextPhoto?.let { source ->
-            File(dir, "context_" + source.name).also { if (!it.exists()) source.copyTo(it) }
+        // Copying photos is disk work, so it runs on the IO threads rather than the caller's (often the UI) thread.
+        val (kept, keptContext) = withContext(Dispatchers.IO) {
+            val dir = File(context.filesDir, "pending").apply { mkdirs() }
+            val kept = File(dir, draft.photo.name)
+            if (!kept.exists()) draft.photo.copyTo(kept)
+            val keptContext = contextPhoto?.let { source ->
+                File(dir, "context_" + source.name).also { if (!it.exists()) source.copyTo(it) }
+            }
+            kept to keptContext
         }
         // Only a camera photo with a GPS fix keeps a location (see CaptureRules.kt); otherwise nothing is stored.
         val locationSource = locationSourceOf(draft.photoSource, draft.fix)
@@ -264,11 +276,21 @@ class SightingRepository(
     suspend fun mySightings(): Result<List<MySighting>> = runCatching {
         supabase.auth.awaitInitialization()
         val uid = supabase.auth.currentUserOrNull()?.id ?: return@runCatching emptyList()
-        val rows = supabase.from("sightings").select {
-            filter { eq("user_id", uid) }
-            order("created_at", Order.DESCENDING)
-        }.decodeList<SightingRow>()
-        val reviews = if (rows.isEmpty()) emptyMap() else latestReviews()
+        val (rows, reviews) = coroutineScope {
+            // The reviews do not depend on the rows, so both are fetched at the same time. Its failure is held
+            // until it is needed, so (as before) a user with no sightings never fails on the reviews call.
+            val reviewsJob = async { runCatching { latestReviews() } }
+            val rows = supabase.from("sightings").select {
+                filter { eq("user_id", uid) }
+                order("created_at", Order.DESCENDING)
+            }.decodeList<SightingRow>()
+            // No sightings means no reviews to show; stop that request instead of waiting for it.
+            val reviews: Map<Long, ReviewRow> = if (rows.isEmpty()) {
+                reviewsJob.cancel()
+                emptyMap()
+            } else reviewsJob.await().getOrThrow()
+            rows to reviews
+        }
         val feedback = reviews.mapValues { it.value.feedback }
         val reviewers = reviews.mapValues { it.value.reviewedBy }
         withContext(Dispatchers.IO) {
@@ -291,16 +313,21 @@ class SightingRepository(
         cachedMySightings()?.find { it.row.id == id } ?: mySightings().getOrNull()?.find { it.row.id == id }
 
     /** The local name and heard use the user sent with sighting [sightingId]; both null when offline or not given. */
-    suspend fun knowledgeFor(sightingId: Long): SightingKnowledge {
-        val name = runCatching {
-            supabase.from("name_variants").select { filter { eq("sighting_id", sightingId) } }
-                .decodeList<NameVariantRow>().firstOrNull()?.localName
-        }.getOrNull()
-        val claim = runCatching {
-            supabase.from("community_claims").select { filter { eq("sighting_id", sightingId) } }
-                .decodeList<ClaimRow>().firstOrNull()?.claimText
-        }.getOrNull()
-        return SightingKnowledge(name, claim)
+    suspend fun knowledgeFor(sightingId: Long): SightingKnowledge = coroutineScope {
+        // Two independent reads, fetched at the same time; each one failing on its own still gives null.
+        val name = async {
+            runCatching {
+                supabase.from("name_variants").select { filter { eq("sighting_id", sightingId) } }
+                    .decodeList<NameVariantRow>().firstOrNull()?.localName
+            }.getOrNull()
+        }
+        val claim = async {
+            runCatching {
+                supabase.from("community_claims").select { filter { eq("sighting_id", sightingId) } }
+                    .decodeList<ClaimRow>().firstOrNull()?.claimText
+            }.getOrNull()
+        }
+        SightingKnowledge(name.await(), claim.await())
     }
 
     /** The last downloaded list for the signed-in user, or null if there is none. */
@@ -323,6 +350,7 @@ class SightingRepository(
     /** Removes the cached list (on sign-out or account deletion). */
     fun clearCache() {
         cacheFile.delete()
+        signedUrls.clear()
     }
 
     /**
@@ -379,7 +407,19 @@ class SightingRepository(
         }
     }
 
+    /**
+     * Signed links handed out recently: photo path -> (link, when it was made). Reusing a link saves a network call
+     * per photo on every visit to a list, and because the link text is the same, Coil shows the photo straight from
+     * its cache instead of downloading it again.
+     */
+    private val signedUrls = ConcurrentHashMap<String, Pair<String, Long>>()
+
     /** Short-lived link to a private sighting photo (owner, experts and admins only). */
-    suspend fun photoUrl(path: String): String? =
-        runCatching { supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 30.minutes) }.getOrNull()
+    suspend fun photoUrl(path: String): String? {
+        val now = System.currentTimeMillis()
+        // A cached link is reused only while it still has at least 20 of its 30 minutes left.
+        signedUrls[path]?.let { (url, madeAt) -> if (now - madeAt < SIGNED_URL_REUSE_MS) return url }
+        return runCatching { supabase.storage.from(PHOTO_BUCKET).createSignedUrl(path, 30.minutes) }.getOrNull()
+            ?.also { signedUrls[path] = it to now }
+    }
 }
