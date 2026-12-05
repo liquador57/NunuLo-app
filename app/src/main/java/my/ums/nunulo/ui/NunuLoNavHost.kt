@@ -281,6 +281,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
     val syncing by appVm.syncing.collectAsStateWithLifecycle()
     val syncError by appVm.syncError.collectAsStateWithLifecycle()
     val sightingSummary by appVm.sightingSummary.collectAsStateWithLifecycle()
+    val ownWaiting by appVm.ownWaiting.collectAsStateWithLifecycle()
     val namesWaiting by appVm.namesWaiting.collectAsStateWithLifecycle()
     val claimsWaiting by appVm.claimsWaiting.collectAsStateWithLifecycle()
     val plantsAwaitingReview by appVm.plantsAwaitingReview.collectAsStateWithLifecycle()
@@ -318,13 +319,15 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             SignInScreen(vm, onSignedIn = { nav.popBackStack() }, onBack = { nav.popBackStack() })
         }
         composable(Routes.HOME) {
+            // Coming back from notifications or a review: the numbers may have just changed.
+            LaunchedEffect(Unit) { appVm.refreshBadges() }
             // Scan is a tab for citizens and guests, and an ordinary screen for experts and admins.
             val scanIsTab = session.profile?.role.let { !session.signedIn || (it != "expert" && it != "admin") }
             HomeScreen(
                 HomeData(
                     session = session, plantCount = plantCount, syncError = syncError, unread = unread,
                     summary = sightingSummary, waiting = waiting,
-                    namesWaiting = namesWaiting, claimsWaiting = claimsWaiting,
+                    namesWaiting = namesWaiting, claimsWaiting = claimsWaiting, ownWaiting = ownWaiting,
                     plantsAwaitingReview = plantsAwaitingReview,
                     pendingApplications = pendingApplications, credits = credits,
                 ),
@@ -396,9 +399,20 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
                 })
             }
         }
-        composable(Routes.MY_SIGHTINGS) {
+        composable(Routes.MY_SIGHTINGS) { entry ->
             val vm: MySightingsViewModel = viewModel { MySightingsViewModel(container.sightingRepository) }
-            MySightingsScreen(vm, onBack = { nav.popBackStack() }, onOpenSighting = { nav.navigate(Routes.sighting(it)) })
+            // Set by "Sighting details" after a withdrawal, so this screen can say what happened.
+            val withdrawn by entry.savedStateHandle.getStateFlow(WITHDRAWN_KEY, false).collectAsStateWithLifecycle()
+            LaunchedEffect(withdrawn) {
+                if (withdrawn) {
+                    vm.notice("Sighting withdrawn. Its 10 points were removed.")
+                    entry.savedStateHandle[WITHDRAWN_KEY] = false
+                }
+            }
+            MySightingsScreen(vm, onBack = { nav.popBackStack() }, onOpenSighting = {
+                vm.notice(null)
+                nav.navigate(Routes.sighting(it))
+            })
         }
         composable(Routes.SIGHTING, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("id") ?: 0L
@@ -406,6 +420,10 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             SightingDetailScreen(
                 vm, onBack = { nav.popBackStack() },
                 onOpenPlant = { nav.navigate(Routes.plant(it)) },
+                onWithdrawn = {
+                    nav.previousBackStackEntry?.savedStateHandle?.set(WITHDRAWN_KEY, true)
+                    nav.popBackStack()
+                },
             )
         }
         composable(Routes.NOTIFICATIONS) {
@@ -419,6 +437,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             ExpertQueueScreen(
                 vm, canReview = session.profile?.role == "expert", onBack = { nav.popBackStack() },
                 onOpenSighting = { nav.navigate(Routes.expertReview(it)) },
+                onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
             )
         }
         composable(Routes.EXPERT_REVIEW, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -541,3 +560,6 @@ private fun ComingSoon(title: String, message: String) {
         Text(message, color = NunuColors.TextSecondary)
     }
 }
+
+/** Saved-state key "Sighting details" sets on "My sightings" after a successful withdrawal. */
+private const val WITHDRAWN_KEY = "sighting_withdrawn"

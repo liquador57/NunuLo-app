@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.admin
 
+import java.time.LocalDate
+
 // The checks on the add / edit plant form. No Compose code, so they can be unit-tested (PlantFormRulesTest).
 // Every wrong field is reported at once and each message is shown beside its own field, so the curator fixes
 // the whole form in one pass instead of one error per tap on Save.
@@ -38,6 +40,17 @@ fun plantFormErrors(
     if (imageFocus.isNotBlank() && parsePhotoFocus(imageFocus) == null) {
         put(PlantField.IMAGE_FOCUS, "Enter a number from 0 (top) to 1 (bottom), or leave it empty.")
     }
+}
+
+/** A source's publication year, or null when [text] is not a year from 1800 to [currentYear]. */
+fun parseSourceYear(text: String, currentYear: Int = LocalDate.now().year): Int? =
+    text.trim().toIntOrNull()?.takeIf { it in EARLIEST_SOURCE_YEAR..currentYear }
+
+/** What is wrong with a new source typed into the plant form, or null when it can be added. */
+fun newSourceError(author: String, title: String, year: String, currentYear: Int = LocalDate.now().year): String? = when {
+    author.isBlank() || title.isBlank() -> "Enter at least the author and title of the source."
+    parseSourceYear(year, currentYear) == null -> "Enter the year it was published, from $EARLIEST_SOURCE_YEAR to $currentYear."
+    else -> null
 }
 
 /** The photo focus typed in the form, or null when it is blank, not a number, or outside 0–1. */

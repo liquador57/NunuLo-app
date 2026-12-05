@@ -4,6 +4,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import io.ktor.client.call.body
@@ -14,6 +15,7 @@ import my.ums.nunulo.data.remote.AnalyticsDto
 import my.ums.nunulo.data.remote.CitationDto
 import my.ums.nunulo.data.remote.ExportRow
 import my.ums.nunulo.data.remote.GbifImportResult
+import my.ums.nunulo.data.remote.IdRow
 import my.ums.nunulo.data.remote.LookAlikeDto
 import my.ums.nunulo.data.remote.NewCitation
 import my.ums.nunulo.data.remote.NewLookAlike
@@ -35,12 +37,13 @@ class AdminRepository(private val supabase: SupabaseClient) {
     /** Lenient parser for the Edge Function reply: extra fields added on the server must not break the app. */
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Inserts a new plant when [id] is null, otherwise updates that plant. */
-    suspend fun savePlant(id: Long?, plant: PlantUpsert): Result<Unit> = runCatching {
+    /** Inserts a new plant when [id] is null, otherwise updates that plant. Returns the plant's id. */
+    suspend fun savePlant(id: Long?, plant: PlantUpsert): Result<Long> = runCatching {
         if (id == null) {
-            supabase.from("verified_plants").insert(plant)
+            supabase.from("verified_plants").insert(plant) { select(Columns.list("id")) }.decodeSingle<IdRow>().id
         } else {
             supabase.from("verified_plants").update(plant) { filter { eq("id", id) } }
+            id
         }
     }
 

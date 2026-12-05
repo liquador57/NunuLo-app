@@ -79,15 +79,23 @@ data class HomeData(
     /** Expert and admin: sightings waiting for review. */
     val waiting: Int? = null,
     /** Expert: local names and claims waiting to be checked. */
-    val namesWaiting: Int = 0,
-    val claimsWaiting: Int = 0,
+    val namesWaiting: Int? = null,
+    val claimsWaiting: Int? = null,
+    /** Expert: their own sightings, which only another expert can review. */
+    val ownWaiting: Int = 0,
     /** Expert: library entries with no expert sign-off yet. */
     val plantsAwaitingReview: Int = 0,
     /** Admin: expert applications waiting for a decision. */
-    val pendingApplications: Int = 0,
+    val pendingApplications: Int? = null,
     /** Admin: the Plant.id balance as one line, or null while it loads. */
     val credits: String? = null,
 )
+
+/** A count, or a dash while it is not known (still loading, or offline since the app started). */
+fun countText(count: Int?): String = count?.toString() ?: "–"
+
+/** A count with its word, "1 claim" or "2 claims"; "– claims" while the number is not known. */
+fun countOf(count: Int?, one: String, many: String = one + "s"): String = "${countText(count)} ${if (count == 1) one else many}"
 
 /** Where each tap on Home goes. */
 data class HomeActions(
@@ -169,12 +177,17 @@ private fun PlantNamesCard() {
 /** Experts: the review queue first, then the library entries and community knowledge waiting for them. */
 @Composable
 private fun ExpertHome(data: HomeData, actions: HomeActions) {
-    BigCountCard(data.waiting ?: 0, if (data.waiting == 1) "sighting waiting for you" else "sightings waiting for you", actions.onReviewQueue)
-    LinkCard(
-        "${data.plantsAwaitingReview} library entries", "awaiting your review", actions.onCuration,
+    BigCountCard(data.waiting, if (data.waiting == 1) "sighting waiting for you" else "sightings waiting for you", actions.onReviewQueue)
+    // Without this, an expert who sends a sighting would look for it in their own queue and not find it.
+    if (data.ownWaiting > 0) LinkCard(
+        if (data.ownWaiting == 1) "1 sighting you sent" else "${data.ownWaiting} sightings you sent",
+        "waiting for another expert", actions.onMySightings,
     )
     LinkCard(
-        "${data.namesWaiting} local names · ${data.claimsWaiting} claims", "to check", actions.onReviewQueue,
+        countOf(data.plantsAwaitingReview, "library entry", "library entries"), "awaiting your review", actions.onCuration,
+    )
+    LinkCard(
+        "${countOf(data.namesWaiting, "local name")} · ${countOf(data.claimsWaiting, "claim")}", "to check", actions.onReviewQueue,
     )
     ScanRow(actions.onScan)
 }
@@ -191,7 +204,7 @@ private fun AdminHome(data: HomeData, actions: HomeActions) {
     LinkCard("Library", "${data.plantCount} plants on this phone", actions.onManage)
     // Admins can look at the queue but cannot decide anything: only a credentialed expert reviews.
     LinkCard(
-        "${data.waiting ?: 0} sightings waiting", "Only an expert can review them", actions.onReviewQueue,
+        "${countOf(data.waiting, "sighting")} waiting", "Only an expert can review them", actions.onReviewQueue,
         trailing = Icons.Filled.Visibility,
     )
     ScanRow(actions.onScan)
@@ -321,7 +334,7 @@ private fun CountTile(count: Int, label: String, background: Color, foreground: 
 
 /** The green card at the top of the expert's and admin's Home: one big number and what it counts. */
 @Composable
-private fun BigCountCard(count: Int, label: String, onClick: () -> Unit) {
+private fun BigCountCard(count: Int?, label: String, onClick: () -> Unit) {
     Card(
         shape = NunuShapes.leaf(36.dp, 8.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
@@ -330,7 +343,7 @@ private fun BigCountCard(count: Int, label: String, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(20.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(count.toString(), color = Color.White, style = NunuType.title)
+                Text(countText(count), color = Color.White, style = NunuType.title)
                 Text(label, color = Color.White, style = NunuType.body)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Color.White)

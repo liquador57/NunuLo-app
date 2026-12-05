@@ -6,6 +6,7 @@ import my.ums.nunulo.data.local.NunuLoDatabase
 import my.ums.nunulo.data.remote.createNunuLoSupabase
 import my.ums.nunulo.data.repository.AdminRepository
 import my.ums.nunulo.data.repository.AuthRepository
+import my.ums.nunulo.data.repository.ProfileStore
 import my.ums.nunulo.data.repository.ConsentStore
 import my.ums.nunulo.data.repository.ExpertRepository
 import my.ums.nunulo.data.repository.IdentifyRepository
@@ -33,7 +34,7 @@ class AppContainer(context: Context) {
     private val database = NunuLoDatabase.create(context)
 
     val libraryRepository = LibraryRepository(database.libraryDao(), supabase)
-    val authRepository = AuthRepository(supabase)
+    val authRepository = AuthRepository(supabase, ProfileStore(context))
     val identifyRepository = IdentifyRepository(context, supabase)
     val locationProvider = LocationProvider(context)
     val consentStore = ConsentStore(context)

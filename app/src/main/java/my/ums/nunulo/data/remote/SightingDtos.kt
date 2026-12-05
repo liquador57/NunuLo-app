@@ -12,6 +12,13 @@ import kotlinx.serialization.Serializable
  */
 
 /** One row of the `sightings` table (a user's photo + location, with its review status). */
+/** How many of the signed-in user's own submissions are waiting. Nobody can review their own, so another expert must. */
+data class OwnWaiting(val sightings: Int = 0, val names: Int = 0, val claims: Int = 0)
+
+/** Just the id of a row, for counting rows or reading the id of a new one. */
+@Serializable
+data class IdRow(val id: Long)
+
 @Serializable
 data class SightingRow(
     val id: Long,

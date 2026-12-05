@@ -1,5 +1,7 @@
 package my.ums.nunulo.ui.sightings
 
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
 import my.ums.nunulo.ui.theme.pressScale
 import my.ums.nunulo.ui.theme.NunuShapes
 import androidx.compose.foundation.LocalIndication
@@ -51,12 +53,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import my.ums.nunulo.data.local.PendingSightingEntity
 import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.data.repository.MySighting
 import my.ums.nunulo.data.repository.SightingRepository
 import my.ums.nunulo.ui.components.Callout
+import my.ums.nunulo.ui.components.ConfirmDialog
 import my.ums.nunulo.ui.components.LeafThumb
 import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SecondaryButton
@@ -78,6 +82,9 @@ private const val STATUS_PENDING = "pending"
 private const val STATUS_REJECTED = "rejected"
 private const val STATUS_RETAKE = "retake_requested"
 
+/** How often the list is tried again while it could not be loaded. */
+private const val RETRY_LOAD_MS = 15_000L
+
 /** Keep the Room flows alive for 5 s after the screen stops watching (e.g. screen rotation) instead of restarting. */
 private const val STOP_TIMEOUT_MS = 5_000L
 
@@ -90,7 +97,11 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
         private set
     var loading by mutableStateOf(true)
         private set
+    /** What happened to the user's last action (discard, retake). */
     var message by mutableStateOf<String?>(null)
+        private set
+    /** Why the list may be old or missing; null after a successful load. Kept apart so loading never wipes [message]. */
+    var loadProblem by mutableStateOf<String?>(null)
         private set
 
     /** How many sightings are still waiting on the phone (live from Room). */
@@ -132,16 +143,16 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
             repo.mySightings()
                 .onSuccess {
                     items = it
-                    message = null
+                    loadProblem = null
                     loadPhotoLinks(it)
                 }
                 .onFailure {
                     val cached = repo.cachedMySightings()
                     if (cached != null) {
                         items = cached
-                        message = "You are offline. Showing your sightings from the last time you were online."
+                        loadProblem = "You are offline. Showing your sightings from the last time you were online."
                     } else {
-                        message = "Could not load your sightings. Check your internet connection."
+                        loadProblem = "Could not load your sightings. Check your internet connection."
                     }
                 }
             loading = false
@@ -155,6 +166,14 @@ class MySightingsViewModel(private val repo: SightingRepository) : ViewModel() {
                 repo.photoUrl(s.row.imagePath)?.let { photoUrls = photoUrls + (s.row.id to it) }
             }
         }
+    }
+
+    /**
+     * Replaces the action line. The view model outlives a visit to "Sighting details", so the screen clears the old
+     * line when a sighting is opened and sets "Sighting withdrawn" when one comes back withdrawn.
+     */
+    fun notice(text: String?) {
+        message = text
     }
 
     /** Sends two new photos for a sighting the expert asked to retake; the server puts it back to pending. */
@@ -183,6 +202,9 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighti
     // The photo open in the full-screen viewer; null means the viewer is closed.
     var viewing by remember { mutableStateOf<String?>(null) }
     viewing?.let { PhotoViewer(listOf("Plant photo" to it), 0, onClose = { viewing = null }) }
+    val context = LocalContext.current
+    // A retake is always a fresh camera photo, so without a camera app there is nothing else to offer.
+    val noCamera: (String) -> Unit = { Toast.makeText(context, "No camera app found on this phone.", Toast.LENGTH_LONG).show() }
     val contextCamera = rememberCamera(
         onPhoto = { file ->
             val row = retaking
@@ -191,9 +213,9 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighti
             retaking = null
             retakePlantPhoto = null
         },
-        onError = {},
+        onError = noCamera,
     )
-    val camera = rememberCamera(onPhoto = { file -> retakePlantPhoto = file }, onError = {})
+    val camera = rememberCamera(onPhoto = { file -> retakePlantPhoto = file }, onError = noCamera)
     // Second step of a retake: once the plant photo is in, explain and open the camera for the surroundings.
     retakePlantPhoto?.let {
         AlertDialog(
@@ -204,7 +226,26 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighti
             dismissButton = { TextButton(onClick = { retaking = null; retakePlantPhoto = null }) { Text("Cancel") } },
         )
     }
+    // The queued sighting the user asked to discard; null means the question is closed.
+    var discarding by remember { mutableStateOf<Long?>(null) }
+    discarding?.let { id ->
+        ConfirmDialog(
+            title = "Discard this sighting?",
+            lossText = "It has not been sent yet. The photos and everything you entered are deleted from this phone. This cannot be undone.",
+            confirmLabel = "Discard",
+            dismissLabel = "Keep it",
+            onConfirm = { discarding = null; vm.discard(id) },
+            onDismiss = { discarding = null },
+        )
+    }
     LaunchedEffect(Unit) { vm.load() }
+    // After an offline load, keep trying while the screen is open so the list catches up when the network returns.
+    LaunchedEffect(vm.loadProblem) {
+        while (vm.loadProblem != null) {
+            delay(RETRY_LOAD_MS)
+            vm.load()
+        }
+    }
     // Refresh once queued uploads have gone through, so they move from stage 1 to stage 2.
     LaunchedEffect(pending) { if (pending == 0) vm.load() }
 
@@ -222,9 +263,10 @@ fun MySightingsScreen(vm: MySightingsViewModel, onBack: () -> Unit, onOpenSighti
         // "q" prefix keeps local queue ids from clashing with server ids in the same list.
         // contentType: each kind of card is only reused for the same kind.
         items(queued, key = { "q" + it.id }, contentType = { "queued" }) { q ->
-            QueuedSightingCard(q, onDiscard = { vm.discard(q.id) })
+            QueuedSightingCard(q, onDiscard = { discarding = q.id })
         }
         vm.message?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
+        vm.loadProblem?.let { item { Text(it, color = NunuColors.TextSecondary, fontSize = 14.sp) } }
         if (!vm.loading && vm.items.isEmpty() && pending == 0) {
             item { Text("No sightings yet. Identify a plant and log it to earn points.", color = NunuColors.TextSecondary) }
         }

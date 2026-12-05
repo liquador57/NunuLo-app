@@ -5,12 +5,15 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import my.ums.nunulo.data.remote.ClaimRow
+import my.ums.nunulo.data.remote.IdRow
 import my.ums.nunulo.data.remote.NameVariantRow
+import my.ums.nunulo.data.remote.OwnWaiting
 import my.ums.nunulo.data.remote.SightingRow
 
 // Repository layer for the expert review screens: the queues of pending sightings, local names and claims,
@@ -40,6 +43,22 @@ class ReviewRepository(private val supabase: SupabaseClient) {
             }
             order("created_at", Order.ASCENDING)
         }.decodeList<SightingRow>()
+    }
+
+    /** How many of the signed-in user's own submissions wait for a decision (the queues leave these out). */
+    suspend fun ownWaiting(): Result<OwnWaiting> = runCatching {
+        suspend fun count(table: String, statusColumn: String, status: String, ownerColumn: String): Int =
+            supabase.from(table).select(Columns.list("id")) {
+                filter {
+                    eq(statusColumn, status)
+                    eq(ownerColumn, uid())
+                }
+            }.decodeList<IdRow>().size
+        OwnWaiting(
+            sightings = count("sightings", "status", "pending", "user_id"),
+            names = count("name_variants", "status", "pending", "submitted_by"),
+            claims = count("community_claims", "label", "unverified", "submitted_by"),
+        )
     }
 
     suspend fun sighting(id: Long): Result<SightingRow> = runCatching {

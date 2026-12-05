@@ -100,7 +100,7 @@ private val MAP_HELP = listOf(
     "Blue squares are published records: herbarium specimens collected in Sabah, taken from GBIF.",
     "Green pins are sightings from app users that an expert confirmed as growing wild.",
     "Herbs planted in a garden or a pot are not shown. A planted herb does not tell you where the plant grows naturally.",
-    "A shaded circle means the contributor hid the exact spot. Rare species are never shown.",
+    "A green dot in a shaded circle is also a confirmed wild sighting, but the contributor hid the exact spot: the plant is somewhere in that area. Rare species are never shown.",
     "A photo chosen from the gallery has no location, so it can never become a pin.",
 )
 
@@ -262,7 +262,7 @@ private fun BottomCard(vm: MapViewModel, nothingForPlant: Boolean, onOpenPlant: 
     }
 }
 
-/** Square = published record, pin = confirmed wild sighting, plus the map's copyright line. */
+/** Square = published record, pin = confirmed wild sighting, dot = the same with its exact spot hidden, plus the map's copyright line. */
 @Composable
 private fun Legend() {
     Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.l), verticalAlignment = Alignment.CenterVertically) {
@@ -274,6 +274,10 @@ private fun Legend() {
             Icon(Icons.Filled.Place, contentDescription = null, tint = NunuColors.Primary, modifier = Modifier.size(18.dp))
             Text("Wild sighting", style = NunuType.small)
         }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(14.dp).background(NunuColors.Primary, CircleShape))
+        Text("Wild sighting, approximate area", style = NunuType.small)
     }
     Text("Map © OpenStreetMap contributors", style = NunuType.small, color = NunuColors.TextSecondary)
 }
@@ -389,8 +393,14 @@ private fun OsmMap(
         // Sightings are added after the records, so a pin is drawn on top of a square at the same place.
         // Like the square, one green pin drawable is shared by every exact sighting marker.
         val pin = sightingPin(map)
+        val disc = approximateDisc(map)
         sightings.forEach { s ->
-            map.overlays.add(if (s.isBlurred) blurredAreaOverlay(map, s, onSelect) else exactMarker(map, s, pin, onSelect))
+            if (s.isBlurred) {
+                map.overlays.add(blurredAreaOverlay(map, s, onSelect))
+                map.overlays.add(sightingMarker(map, s, disc, Marker.ANCHOR_CENTER, onSelect))
+            } else {
+                map.overlays.add(sightingMarker(map, s, pin, Marker.ANCHOR_BOTTOM, onSelect))
+            }
         }
         map.invalidate() // Redraw now that the overlays changed.
     })
@@ -419,12 +429,12 @@ private fun sightingPin(map: MapView): Drawable? =
         setTint(NunuColors.Primary.toArgb())
     }
 
-/** A green pin at the exact sighting location. The click listener returns true to say the tap was handled. */
-private fun exactMarker(map: MapView, s: PublicSighting, pin: Drawable?, onSelect: (MapSelection) -> Unit): Overlay =
+/** A sighting's marker: the pin stands on the exact spot, the disc sits in the middle of the approximate area. The click listener returns true to say the tap was handled. */
+private fun sightingMarker(map: MapView, s: PublicSighting, image: Drawable?, anchorY: Float, onSelect: (MapSelection) -> Unit): Overlay =
     Marker(map).apply {
         position = GeoPoint(s.latitude, s.longitude)
-        pin?.let { icon = it }
-        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+        image?.let { icon = it }
+        setAnchor(Marker.ANCHOR_CENTER, anchorY)
         title = s.localName
         setOnMarkerClickListener { _, _ -> onSelect(MapSelection.Sighting(s)); true }
     }

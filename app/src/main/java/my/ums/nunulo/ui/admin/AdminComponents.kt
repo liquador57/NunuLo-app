@@ -43,6 +43,10 @@ private val KNOWN_DB_REFUSALS = listOf(
     "already been decided",
     "cannot be made an expert",
     "Say how the credentials were checked",
+    "Sighting is not pending",
+    "Sighting not found",
+    "You cannot review your own sighting",
+    "cannot be confirmed as wild",
 )
 
 /** The first line of a database error that matches a known refusal (e.g. raised by an RPC), or [fallback]. */

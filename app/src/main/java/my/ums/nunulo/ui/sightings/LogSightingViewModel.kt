@@ -92,8 +92,7 @@ class LogSightingViewModel(
                     contextPhoto = form.contextPhoto,
                     habitat = form.habitat,
                     blurLocation = form.blur,
-                    // A local name variant only makes sense for a plant in the library, and only if it differs.
-                    localName = if (draft.plant != null && form.localName != draft.plant.localName) form.localName else null,
+                    localName = localNameToSuggest(form.localName, draft.plant?.localName),
                     district = form.district, sourcePerson = form.sourcePerson, consentGiven = form.consent,
                     claimText = form.claim,
                 )

@@ -106,22 +106,30 @@ class SightingDetailViewModel(private val id: Long, private val repo: SightingRe
     }
 }
 
-/** The "Sighting details" screen. [onOpenPlant] opens the library profile of the sighting's plant. */
+/**
+ * The "Sighting details" screen. [onOpenPlant] opens the library profile of the sighting's plant; [onWithdrawn] runs
+ * after a successful withdrawal (it goes back and tells "My sightings" what happened).
+ */
 @Composable
-fun SightingDetailScreen(vm: SightingDetailViewModel, onBack: () -> Unit, onOpenPlant: (Long) -> Unit) {
+fun SightingDetailScreen(
+    vm: SightingDetailViewModel,
+    onBack: () -> Unit,
+    onOpenPlant: (Long) -> Unit,
+    onWithdrawn: () -> Unit = onBack,
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(NunuSpace.m),
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(NunuSpace.l),
     ) {
         ScreenHeader("Sighting details", onBack = onBack)
         StateView(vm.state, onRetry = vm::load) { item ->
-            DetailContent(vm, item, onBack, onOpenPlant)
+            DetailContent(vm, item, onWithdrawn, onOpenPlant)
         }
     }
 }
 
 @Composable
-private fun DetailContent(vm: SightingDetailViewModel, item: MySighting, onBack: () -> Unit, onOpenPlant: (Long) -> Unit) {
+private fun DetailContent(vm: SightingDetailViewModel, item: MySighting, onWithdrawn: () -> Unit, onOpenPlant: (Long) -> Unit) {
     val row = item.row
     // Index of the photo open in the full-screen viewer; null means the viewer is closed.
     var viewing by remember { mutableStateOf<Int?>(null) }
@@ -133,7 +141,7 @@ private fun DetailContent(vm: SightingDetailViewModel, item: MySighting, onBack:
             title = "Withdraw this sighting?",
             lossText = "The sighting and its photos are deleted and you lose the 10 points it earned. This cannot be undone.",
             confirmLabel = "Withdraw",
-            onConfirm = { vm.withdraw(row) { askWithdraw = false; onBack() } },
+            onConfirm = { vm.withdraw(row) { askWithdraw = false; onWithdrawn() } },
             onDismiss = { askWithdraw = false },
             busy = vm.busy,
         )
@@ -156,7 +164,9 @@ private fun DetailContent(vm: SightingDetailViewModel, item: MySighting, onBack:
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(NunuSpace.xs)) {
-            item.plant?.let { PlantNameText(it.shown(), NunuType.heading) } ?: Text("Not in the library", style = NunuType.heading)
+            item.plant?.let { PlantNameText(it.shown(), NunuType.heading) } ?: Text(
+                if (item.row.apiSpecies == null) "Not identified yet" else "Not in the library", style = NunuType.heading,
+            )
             Text(
                 item.plant?.scientificName ?: row.apiSpecies ?: "Not identified", style = NunuType.body,
                 fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary,

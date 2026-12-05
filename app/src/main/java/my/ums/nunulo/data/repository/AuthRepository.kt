@@ -20,7 +20,7 @@ import my.ums.nunulo.data.remote.ProfileDto
  * Sign-in through Supabase Auth. The user's role (citizen / expert / admin)
  * is read from the profiles table; it is never chosen in the app.
  */
-class AuthRepository(private val supabase: SupabaseClient) {
+class AuthRepository(private val supabase: SupabaseClient, private val profileStore: ProfileStore) {
 
     val sessionStatus: StateFlow<SessionStatus> = supabase.auth.sessionStatus
 
@@ -73,6 +73,11 @@ class AuthRepository(private val supabase: SupabaseClient) {
         val uid = currentUserId() ?: return@runCatching null
         supabase.from("profiles").select {
             filter { eq("id", uid) }
-        }.decodeSingleOrNull<ProfileDto>()
+        }.decodeSingleOrNull<ProfileDto>()?.also(profileStore::save)
     }
+
+    /** The profile as it was last loaded on this phone, for when the server cannot be reached. */
+    fun savedProfile(): ProfileDto? = profileStore.load()
+
+    fun forgetSavedProfile() = profileStore.clear()
 }

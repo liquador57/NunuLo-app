@@ -38,7 +38,7 @@ class LibraryRepository(
 ) {
     // Room re-emits whenever a table is written, and refresh() rewrites every library table with mostly the same
     // rows. distinctUntilChanged drops those identical emissions so screens do not redraw for nothing.
-    fun plants(query: String): Flow<List<PlantEntity>> = dao.observePlants(query.trim()).distinctUntilChanged()
+    fun plants(query: String): Flow<List<PlantEntity>> = dao.observePlants(escapeLike(query.trim())).distinctUntilChanged()
     fun plant(id: Long): Flow<PlantEntity?> = dao.observePlant(id).distinctUntilChanged()
     fun names(plantId: Long): Flow<List<NameVariantEntity>> = dao.observeNames(plantId).distinctUntilChanged()
     fun lookAlikes(plantId: Long): Flow<List<LookAlikeEntity>> = dao.observeLookAlikes(plantId).distinctUntilChanged()
