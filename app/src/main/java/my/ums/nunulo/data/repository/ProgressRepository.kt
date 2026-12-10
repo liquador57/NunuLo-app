@@ -6,6 +6,8 @@ import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import my.ums.nunulo.data.remote.BadgeRow
@@ -30,16 +32,23 @@ data class Progress(
 
 /** Points, badges and the leaderboard. Points are only ever changed by the database. */
 class ProgressRepository(private val supabase: SupabaseClient) {
-    suspend fun load(): Result<Progress> = runCatching {
+    suspend fun load(): Result<Progress> = runCatching { coroutineScope {
+        // The four reads are independent, so they run at the same time instead of one after another.
         // If the function returns no row, show zero points instead of failing.
-        val stats = supabase.postgrest.rpc("my_progress").decodeList<ProgressRow>().firstOrNull()
-            ?: ProgressRow(0, 0, 0)
-        val badges = supabase.from("gamification_badges").select { order("points_threshold", Order.ASCENDING) }
-            .decodeList<BadgeRow>()
-        val earned = supabase.from("user_badges").select().decodeList<UserBadgeRow>()
-            .associate { it.badgeId to it.awardedAt }
-        val leaders = supabase.postgrest.rpc("leaderboard", buildJsonObject { put("p_limit", LEADERBOARD_SIZE) })
-            .decodeList<LeaderRow>()
-        Progress(stats, badges, earned, leaders, supabase.auth.currentUserOrNull()?.id)
-    }
+        val stats = async {
+            supabase.postgrest.rpc("my_progress").decodeList<ProgressRow>().firstOrNull() ?: ProgressRow(0, 0, 0)
+        }
+        val badges = async {
+            supabase.from("gamification_badges").select { order("points_threshold", Order.ASCENDING) }
+                .decodeList<BadgeRow>()
+        }
+        val earned = async {
+            supabase.from("user_badges").select().decodeList<UserBadgeRow>().associate { it.badgeId to it.awardedAt }
+        }
+        val leaders = async {
+            supabase.postgrest.rpc("leaderboard", buildJsonObject { put("p_limit", LEADERBOARD_SIZE) })
+                .decodeList<LeaderRow>()
+        }
+        Progress(stats.await(), badges.await(), earned.await(), leaders.await(), supabase.auth.currentUserOrNull()?.id)
+    } }
 }

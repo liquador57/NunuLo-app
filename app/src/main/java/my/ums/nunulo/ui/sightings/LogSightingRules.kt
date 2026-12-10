@@ -52,6 +52,13 @@ fun blockReason(step: LogStep, form: LogForm): String? = when (step) {
 }
 
 /**
+ * The local name to send to the experts, or null when there is none to suggest. A suggestion only makes sense for
+ * a plant in the library, and only if it really differs from [libraryName] (not just in spaces or capitals).
+ */
+fun localNameToSuggest(typed: String, libraryName: String?): String? =
+    typed.trim().takeIf { libraryName != null && it.isNotEmpty() && !it.equals(libraryName.trim(), ignoreCase = true) }
+
+/**
  * Whether this sighting could appear on the map if an expert confirms it is growing wild. It needs a location
  * captured with a camera photo, and it must not be a plant the user says is in a garden or pot.
  * (The final decision is always the expert's; this only tells the user what to expect.)

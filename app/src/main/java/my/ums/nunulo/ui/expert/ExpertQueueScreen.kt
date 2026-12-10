@@ -2,6 +2,7 @@ package my.ums.nunulo.ui.expert
 
 import my.ums.nunulo.ui.theme.NunuType
 import my.ums.nunulo.ui.components.Callout
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +52,14 @@ private const val KIND_CLAIM = "claim"
  * (the server refuses anyone else, so hiding the buttons is only to avoid a pointless error).
  */
 @Composable
-fun ExpertQueueScreen(vm: ExpertQueueViewModel, canReview: Boolean, onBack: () -> Unit, onOpenSighting: (Long) -> Unit) {
+fun ExpertQueueScreen(
+    vm: ExpertQueueViewModel,
+    canReview: Boolean,
+    onBack: () -> Unit,
+    onOpenSighting: (Long) -> Unit,
+    /** Opens My sightings, where the expert can follow (or withdraw) what they sent themselves. */
+    onMySightings: () -> Unit,
+) {
     // Which item (kind, id) the expert asked to delete; non-null means the confirm dialog is open.
     var toDelete by remember { mutableStateOf<Pair<String, Long>?>(null) }
     toDelete?.let { (kind, id) ->
@@ -69,7 +77,8 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, canReview: Boolean, onBack: () -
         modifier = Modifier.fillMaxSize(),
     ) {
         item { ScreenHeader("Review queue", onBack = onBack) }
-        item { QueueCounts(vm.sightings.size, vm.names.size, vm.claims.size) }
+        // Counts only once all three lists have arrived: "0 waiting" must never mean "could not check".
+        if (vm.loadedTabs.size == QueueTab.entries.size) item { QueueCounts(vm.sightings.size, vm.names.size, vm.claims.size) }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 QueueTab.entries.forEach { t ->
@@ -78,10 +87,18 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, canReview: Boolean, onBack: () -
             }
         }
         vm.error?.let { item { Text(it, color = NunuColors.Danger) } }
-        // ReviewRepository already filters the expert's own submissions out of all three lists.
-        if (canReview) {
-            item { Text("You cannot review your own submissions.", style = NunuType.small, color = NunuColors.TextSecondary) }
-        } else {
+        // ReviewRepository leaves the user's own submissions out of all three lists, so say where they are.
+        ownWaitingText(vm.tab, vm.own)?.let { text ->
+            item {
+                Callout(
+                    Icons.Filled.Info, text,
+                    "Your own submissions are never in this list, because nobody can review their own.",
+                    NunuColors.InfoSoft, NunuColors.Info,
+                )
+                if (vm.tab == QueueTab.SIGHTINGS) TextButton(onClick = onMySightings) { Text("See my sightings") }
+            }
+        }
+        if (!canReview) {
             item {
                 Callout(
                     Icons.Filled.Lock, "Only a credentialed expert can review",
@@ -91,12 +108,14 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, canReview: Boolean, onBack: () -
             }
         }
 
+        val emptyText = emptyQueueText(vm.tab, loaded = vm.tab in vm.loadedTabs, failed = vm.error != null)
         when (vm.tab) {
             QueueTab.SIGHTINGS -> {
-                if (vm.sightings.isEmpty()) item { EmptyText("No sightings waiting.") }
+                if (vm.sightings.isEmpty()) emptyText?.let { item { EmptyText(it) } }
                 items(vm.sightings, key = { it.id }) { s ->
                     PlantRow(
-                        title = s.plantId?.let { vm.plants[it]?.localName } ?: "Not in library",
+                        title = s.plantId?.let { vm.plants[it]?.localName } 
+                            ?: if (s.apiSpecies == null) "Not identified yet" else "Not in library",
                         scientificName = s.apiSpecies ?: "Unknown species",
                         meta = listOfNotNull(
                             flagText(vm.flagCount(s)), s.apiConfidence?.let { "AI ${it.toInt()}%" }, s.locationName,
@@ -107,7 +126,7 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, canReview: Boolean, onBack: () -
                 }
             }
             QueueTab.NAMES -> {
-                if (vm.names.isEmpty()) item { EmptyText("No local names waiting.") }
+                if (vm.names.isEmpty()) emptyText?.let { item { EmptyText(it) } }
                 items(vm.names, key = { it.id }) { n ->
                     NameVariantCard(
                         name = n,
@@ -120,7 +139,7 @@ fun ExpertQueueScreen(vm: ExpertQueueViewModel, canReview: Boolean, onBack: () -
                 }
             }
             QueueTab.CLAIMS -> {
-                if (vm.claims.isEmpty()) item { EmptyText("No claims waiting.") }
+                if (vm.claims.isEmpty()) emptyText?.let { item { EmptyText(it) } }
                 items(vm.claims, key = { it.id }) { c ->
                     ClaimCard(
                         claim = c,

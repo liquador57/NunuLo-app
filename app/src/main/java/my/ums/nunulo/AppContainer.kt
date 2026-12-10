@@ -6,12 +6,14 @@ import my.ums.nunulo.data.local.NunuLoDatabase
 import my.ums.nunulo.data.remote.createNunuLoSupabase
 import my.ums.nunulo.data.repository.AdminRepository
 import my.ums.nunulo.data.repository.AuthRepository
+import my.ums.nunulo.data.repository.ProfileStore
 import my.ums.nunulo.data.repository.ConsentStore
 import my.ums.nunulo.data.repository.ExpertRepository
 import my.ums.nunulo.data.repository.IdentifyRepository
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.LocationProvider
 import my.ums.nunulo.data.repository.MapRepository
+import my.ums.nunulo.data.repository.NameModeStore
 import my.ums.nunulo.data.repository.NotificationRepository
 import my.ums.nunulo.data.repository.ProgressRepository
 import my.ums.nunulo.data.repository.ReviewRepository
@@ -32,10 +34,12 @@ class AppContainer(context: Context) {
     private val database = NunuLoDatabase.create(context)
 
     val libraryRepository = LibraryRepository(database.libraryDao(), supabase)
-    val authRepository = AuthRepository(supabase)
+    val authRepository = AuthRepository(supabase, ProfileStore(context))
     val identifyRepository = IdentifyRepository(context, supabase)
     val locationProvider = LocationProvider(context)
     val consentStore = ConsentStore(context)
+    /** The plant-name setting (English by default), shared by every screen that names a plant. */
+    val nameModeStore = NameModeStore(context)
     val sightingRepository = SightingRepository(context, supabase, database.pendingSightingDao(), libraryRepository)
     val reviewRepository = ReviewRepository(supabase)
     val notificationRepository = NotificationRepository(supabase)

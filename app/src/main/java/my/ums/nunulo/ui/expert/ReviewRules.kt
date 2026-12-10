@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.expert
 
+import my.ums.nunulo.data.remote.ReviewContext
 import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.data.repository.LOCATION_GPS_AT_CAPTURE
 import kotlin.math.roundToInt
@@ -30,9 +31,11 @@ enum class ReviewFlag(val short: String, val text: String) {
 
 /**
  * The flags for sighting [s]. [nearestDistanceM] is the distance to the nearest published record of the species
- * (null when there is none, or the sighting has no location); [recordCount] is how many records the species has.
+ * (null when there is none, or the sighting has no location); [recordCount] is how many records the species has,
+ * or null when that is not known (no species chosen yet, or the records could not be loaded). Not knowing is
+ * never shown as "no published records".
  */
-fun reviewFlags(s: SightingRow, nearestDistanceM: Double?, recordCount: Int): List<ReviewFlag> = buildList {
+fun reviewFlags(s: SightingRow, nearestDistanceM: Double?, recordCount: Int?): List<ReviewFlag> = buildList {
     if (recordCount == 0) add(ReviewFlag.NO_RECORDS)
     else if (nearestDistanceM != null && nearestDistanceM > FAR_FROM_RECORDS_M) add(ReviewFlag.FAR_FROM_RECORDS)
     if (s.photoSource == "gallery") add(ReviewFlag.GALLERY_PHOTO)
@@ -42,6 +45,22 @@ fun reviewFlags(s: SightingRow, nearestDistanceM: Double?, recordCount: Int): Li
     if (s.isMockLocation == true) add(ReviewFlag.MOCK_LOCATION)
     if (s.habitat == "garden_pot") add(ReviewFlag.GARDEN_DECLARED)
     if (s.apiSpecies == null) add(ReviewFlag.NO_AI_CHECK)
+}
+
+/**
+ * The line drawn over the evidence map: how far the nearest published record is, or why there is none to show.
+ * [context] is null while the records load, or after they [failed] to load.
+ */
+fun nearestRecordText(speciesChosen: Boolean, hasLocation: Boolean, context: ReviewContext?, failed: Boolean): String = when {
+    !speciesChosen -> "Choose a species to compare with published records"
+    context == null && failed -> "Could not load the published records"
+    context == null -> "Loading published records…"
+    context.recordCount == 0 -> ReviewFlag.NO_RECORDS.text
+    !hasLocation || context.nearestDistanceM == null ->
+        "${context.recordCount} published ${if (context.recordCount == 1) "record" else "records"} · sighting has no location"
+    else -> "Nearest record ${formatDistance(context.nearestDistanceM)}" +
+        (context.nearestLabel?.let { " · " + it.removePrefix("Herbarium specimen · ") } ?: "") +
+        (context.nearestYear?.let { ", $it" } ?: "")
 }
 
 /**

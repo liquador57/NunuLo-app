@@ -1,5 +1,12 @@
 package my.ums.nunulo.ui.sightings
 
+import my.ums.nunulo.ui.theme.pressScale
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -370,20 +377,28 @@ private fun HabitatChoice(habitat: Habitat, selected: Boolean, onClick: () -> Un
         Habitat.RIVERBANK -> Icons.Filled.Water
         Habitat.GARDEN_POT -> Icons.Filled.Yard
     }
+    val press = remember { MutableInteractionSource() }
+    // Leaf-shaped tiles; the chosen one turns leaf green with a thicker outline (not colour alone: the border too).
+    val fill by animateColorAsState(if (selected) NunuColors.LeafSoft else NunuColors.Surface, tween(Motion.CHIP), label = "habitat")
     Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = if (selected) NunuColors.Primary else NunuColors.Surface),
-        border = BorderStroke(1.dp, NunuColors.Primary),
-        modifier = modifier.clickable(role = Role.RadioButton, onClickLabel = habitat.label, onClick = onClick),
+        shape = NunuShapes.leaf(24.dp, 6.dp),
+        colors = CardDefaults.cardColors(containerColor = fill),
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) NunuColors.Primary else NunuColors.Border),
+        modifier = modifier.pressScale(press).clickable(
+            interactionSource = press, indication = LocalIndication.current,
+            role = Role.RadioButton, onClickLabel = habitat.label, onClick = onClick,
+        ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(NunuSpace.s),
             modifier = Modifier.heightIn(min = 56.dp).padding(horizontal = NunuSpace.m, vertical = NunuSpace.s),
         ) {
-            val tint = if (selected) NunuColors.Surface else NunuColors.Primary
-            Icon(icon, contentDescription = null, tint = tint)
-            Text(habitat.label, color = tint, style = NunuType.body)
+            Icon(icon, contentDescription = null, tint = NunuColors.Primary)
+            Text(
+                habitat.label, color = NunuColors.Deep,
+                style = if (selected) NunuType.bodyStrong else NunuType.body,
+            )
         }
     }
 }

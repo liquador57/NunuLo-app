@@ -35,6 +35,7 @@ import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.expert.DEMO_EXPERT_LABEL
 import my.ums.nunulo.ui.expert.EMPTY_EXPERT_FORM
+import my.ums.nunulo.ui.expert.EXPERT_NOTE_MAX
 import my.ums.nunulo.ui.expert.ExpertFormFields
 import my.ums.nunulo.ui.expert.expertByline
 import my.ums.nunulo.ui.expert.validateExpertForm
@@ -129,7 +130,7 @@ internal fun DecideExpertDialog(
                     style = NunuType.body,
                 )
                 OutlinedTextField(
-                    note, { note = it },
+                    note, { note = it.take(EXPERT_NOTE_MAX) },
                     label = { Text(if (approve) "How did you check these credentials?" else "Why is it not approved?") },
                     minLines = 2, modifier = Modifier.fillMaxWidth(),
                 )

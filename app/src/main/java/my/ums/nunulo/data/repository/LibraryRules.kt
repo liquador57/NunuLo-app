@@ -61,3 +61,6 @@ suspend fun <T> retrying(delaysMs: List<Long>, block: suspend () -> T): Result<T
     }
     return last
 }
+
+/** [text] for a SQL LIKE search with `ESCAPE '!'`, so "%" and "_" mean themselves instead of "anything". */
+fun escapeLike(text: String): String = text.replace("!", "!!").replace("%", "!%").replace("_", "!_")

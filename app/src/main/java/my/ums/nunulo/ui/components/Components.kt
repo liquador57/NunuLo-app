@@ -1,5 +1,21 @@
 package my.ums.nunulo.ui.components
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.PaddingValues
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
+import my.ums.nunulo.ui.theme.pressScale
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import my.ums.nunulo.data.repository.ShownName
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,36 +62,58 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import my.ums.nunulo.ui.theme.MAIN_BUTTON_HEIGHT
 import my.ums.nunulo.ui.theme.NunuColors
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.NunuType
 
 // Small reusable UI building blocks (buttons, header, cards, chips) shared by every screen, so all screens
 // look the same. Colours come from NunuColors in the theme package.
 
 private val ButtonHeight = MAIN_BUTTON_HEIGHT
-private val ButtonShape = RoundedCornerShape(14.dp)
+private val ButtonShape = NunuShapes.button
+/** Less side padding than Material's 24 dp, so labels fit in half-width buttons. */
+private val ButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+
+/**
+ * A button's words: up to two centred lines with a tight line height. Buttons are at least 56 dp tall and grow
+ * for a second line, so a long label in a narrow button (or at a large system font size) is never cut off.
+ */
+@Composable
+private fun ButtonLabel(text: String) {
+    Text(
+        text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 19.sp,
+        textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+}
 
 /** Full-width filled button for the main action on a screen. */
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val press = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        interactionSource = press,
+        modifier = modifier.fillMaxWidth().heightIn(min = ButtonHeight).pressScale(press),
         shape = ButtonShape,
-    ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+        contentPadding = ButtonPadding,
+    ) { ButtonLabel(text) }
 }
 
 /** Full-width outlined button for a less important action; same size as [PrimaryButton]. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val press = remember { MutableInteractionSource() }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(ButtonHeight),
+        interactionSource = press,
+        modifier = modifier.fillMaxWidth().heightIn(min = ButtonHeight).pressScale(press),
         shape = ButtonShape,
         border = BorderStroke(1.dp, NunuColors.Border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = NunuColors.Surface, contentColor = NunuColors.Text),
-    ) { Text(text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+        contentPadding = ButtonPadding,
+    ) { ButtonLabel(text) }
 }
 
 /** Screen title row, with an optional back arrow on the left and optional [actions] (icons) on the right. */
@@ -91,7 +129,7 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)? = null, actions: @Composab
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
         }
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(title, style = NunuType.title, color = NunuColors.Deep, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -110,7 +148,7 @@ fun Callout(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .background(background, RoundedCornerShape(14.dp))
+            .background(background, NunuShapes.leaf(22.dp, 6.dp))
             .padding(14.dp),
     ) {
         Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(20.dp))
@@ -154,6 +192,20 @@ fun IconPill(icon: ImageVector, text: String, background: Color, foreground: Col
  */
 @Composable
 fun StatusChip(status: String, isWild: Boolean? = null) {
+    // A change of status (e.g. Waiting → Confirmed) crossfades and settles in from 92 %; no bounce.
+    AnimatedContent(
+        targetState = status to isWild,
+        transitionSpec = {
+            (fadeIn(tween(Motion.STATUS, easing = Motion.StandardEasing)) +
+                scaleIn(tween(Motion.STATUS, easing = Motion.StandardEasing), initialScale = 0.92f)) togetherWith
+                fadeOut(tween(Motion.STATUS / 2))
+        },
+        label = "status",
+    ) { (s, wild) -> StatusChipContent(s, wild) }
+}
+
+@Composable
+private fun StatusChipContent(status: String, isWild: Boolean?) {
     val text = sightingStatusText(status, isWild)
     when {
         status == "pending" -> IconPill(Icons.Filled.Schedule, text, NunuColors.WarningSoft, NunuColors.Warning)
@@ -166,12 +218,15 @@ fun StatusChip(status: String, isWild: Boolean? = null) {
     }
 }
 
-/** Square plant thumbnail: the photo at [imageUrl] if there is one, otherwise a leaf icon. [size] is in dp. */
+/**
+ * Square plant thumbnail: the photo at [imageUrl] if there is one, otherwise a leaf icon. [size] is in dp.
+ * [alignment] picks which part of the photo the square crop keeps (see photoAlignment).
+ */
 @Composable
-fun LeafThumb(size: Int = 48, imageUrl: String? = null) {
+fun LeafThumb(size: Int = 48, imageUrl: String? = null, alignment: Alignment = Alignment.Center) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(NunuColors.PrimarySoft),
+        modifier = Modifier.size(size.dp).clip(NunuShapes.photo).background(NunuColors.LeafSoft),
     ) {
         Icon(
             Icons.Filled.Eco, contentDescription = null, tint = NunuColors.Primary,
@@ -180,7 +235,7 @@ fun LeafThumb(size: Int = 48, imageUrl: String? = null) {
         // The leaf stays underneath as a placeholder while the photo loads (or when offline and not cached).
         if (imageUrl != null) {
             AsyncImage(
-                imageUrl, contentDescription = null,
+                imageUrl, contentDescription = null, alignment = alignment,
                 contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize(),
             )
         }
@@ -200,25 +255,42 @@ fun IconCircle(icon: ImageVector, background: Color, tint: Color, size: Int = 56
 
 /** List row for a plant: local name, scientific name (italic) and a short meta line. */
 @Composable
-fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: String? = null, onClick: (() -> Unit)?) {
+fun PlantRow(
+    title: String,
+    scientificName: String,
+    meta: String?,
+    imageUrl: String? = null,
+    imageAlignment: Alignment = Alignment.Center,
+    /** When given, the title follows the plant-name setting (italic, "local name" tag) instead of [title]. */
+    name: ShownName? = null,
+    onClick: (() -> Unit)?,
+) {
+    val press = remember { MutableInteractionSource() }
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.pressScale(press).clickable(interactionSource = press, indication = LocalIndication.current, onClick = onClick)
+                } else Modifier,
+            ),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(12.dp),
         ) {
-            LeafThumb(imageUrl = imageUrl)
+            LeafThumb(size = 64, imageUrl = imageUrl, alignment = imageAlignment)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(scientificName, fontStyle = FontStyle.Italic, fontSize = 13.sp, color = NunuColors.TextSecondary)
-                if (meta != null) Text(meta, fontSize = 13.sp, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
+                if (name != null) PlantNameText(name, NunuType.cardTitle) else Text(title, style = NunuType.cardTitle)
+                Text(
+                    scientificName, style = NunuType.small, color = NunuColors.TextSecondary,
+                    fontStyle = if (name?.italic == true) FontStyle.Normal else FontStyle.Italic,
+                )
+                if (meta != null) Text(meta, style = NunuType.small, color = NunuColors.Primary, fontWeight = FontWeight.Medium)
             }
             if (onClick != null) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = NunuColors.TextSecondary)
@@ -231,7 +303,7 @@ fun PlantRow(title: String, scientificName: String, meta: String?, imageUrl: Str
 @Composable
 fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = modifier.fillMaxWidth(),
@@ -244,7 +316,7 @@ fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
 @Composable
 fun SectionCardPlain(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = NunuShapes.leaf(),
         colors = CardDefaults.cardColors(containerColor = NunuColors.Surface),
         border = BorderStroke(1.dp, NunuColors.Border),
         modifier = modifier.fillMaxWidth(),

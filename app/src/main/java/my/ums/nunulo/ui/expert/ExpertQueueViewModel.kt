@@ -9,9 +9,11 @@ import kotlinx.coroutines.launch
 import my.ums.nunulo.data.local.PlantEntity
 import my.ums.nunulo.data.remote.ClaimRow
 import my.ums.nunulo.data.remote.NameVariantRow
+import my.ums.nunulo.data.remote.OwnWaiting
 import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.ReviewRepository
+import my.ums.nunulo.ui.admin.dbMessage
 
 // ViewModel for the expert "Review queue" screen (ExpertQueueScreen.kt). It loads the three kinds of community
 // submissions that wait for an expert (sightings, local names, traditional-use claims) and sends the expert's
@@ -42,6 +44,12 @@ class ExpertQueueViewModel(
     /** Plant id → how many published records it has, for the flag count on each sighting card. */
     var recordCounts by mutableStateOf<Map<Long, Int>>(emptyMap())
         private set
+    /** The expert's own submissions, which are left out of the three lists above. */
+    var own by mutableStateOf(OwnWaiting())
+        private set
+    /** The tabs whose list has arrived at least once; before that an empty list means "not known yet". */
+    var loadedTabs by mutableStateOf<Set<QueueTab>>(emptySet())
+        private set
     var error by mutableStateOf<String?>(null)
         private set
 
@@ -49,41 +57,47 @@ class ExpertQueueViewModel(
      * How many warnings sighting [s] has, from what is known without asking the server about each one: the
      * distance to the nearest record is only worked out when the sighting is opened.
      */
-    fun flagCount(s: SightingRow): Int = reviewFlags(s, null, s.plantId?.let { recordCounts[it] } ?: 0).size
+    fun flagCount(s: SightingRow): Int = reviewFlags(s, null, s.plantId?.let { recordCounts[it] ?: 0 }).size
 
     /**
-     * Loads all three lists. Each list falls back to empty on its own, so one failed request still shows the
-     * others, but any failure shows the error line.
+     * Loads all three lists. A list that fails to load keeps what it showed before, so one failed
+     * request never looks like an empty queue; any failure shows the error line.
      */
     fun load() {
+        viewModelScope.launch { reload() }
+    }
+
+    private suspend fun reload() {
+        plants = library.plantsById()
+        recordCounts = library.referenceCounts()
+        val sightingsResult = reviews.pendingSightings()
+        val namesResult = reviews.pendingNames()
+        val claimsResult = reviews.unlabelledClaims()
+        sightingsResult.onSuccess { sightings = it; loadedTabs = loadedTabs + QueueTab.SIGHTINGS }
+        namesResult.onSuccess { names = it; loadedTabs = loadedTabs + QueueTab.NAMES }
+        claimsResult.onSuccess { claims = it; loadedTabs = loadedTabs + QueueTab.CLAIMS }
+        reviews.ownWaiting().onSuccess { own = it }
+        val anyFailed = sightingsResult.isFailure || namesResult.isFailure || claimsResult.isFailure
+        error = if (anyFailed) "Could not load the queue. Check your internet connection." else null
+    }
+
+    /** Sends one decision, then reloads. A failure is shown after the reload, which would otherwise clear it. */
+    private fun decide(failure: String, action: suspend () -> Result<Unit>) {
         viewModelScope.launch {
-            plants = library.plantsById()
-            recordCounts = library.referenceCounts()
-            val sightingsResult = reviews.pendingSightings()
-            val namesResult = reviews.pendingNames()
-            val claimsResult = reviews.unlabelledClaims()
-            sightings = sightingsResult.getOrDefault(emptyList())
-            names = namesResult.getOrDefault(emptyList())
-            claims = claimsResult.getOrDefault(emptyList())
-            val anyFailed = sightingsResult.isFailure || namesResult.isFailure || claimsResult.isFailure
-            error = if (anyFailed) "Could not load the queue. Check your internet connection." else null
+            val result = action()
+            reload()
+            result.onFailure { error = dbMessage(it, failure) }
         }
     }
 
     /** Approves or rejects a suggested local name. */
     fun reviewName(id: Long, approve: Boolean) {
-        viewModelScope.launch {
-            reviews.reviewName(id, approve).onFailure { error = "Could not save the decision." }
-            load()
-        }
+        decide("Could not save the decision. Check your connection.") { reviews.reviewName(id, approve) }
     }
 
     /** Labels a traditional-use claim (`needs_research` or `rejected`). Claims are never shown as advice. */
     fun labelClaim(id: Long, label: String) {
-        viewModelScope.launch {
-            reviews.labelClaim(id, label).onFailure { error = "Could not save the label." }
-            load()
-        }
+        decide("Could not save the label. Check your connection.") { reviews.labelClaim(id, label) }
     }
 
     /**
@@ -91,9 +105,6 @@ class ExpertQueueViewModel(
      * [kind] is `"name"` or `"claim"`, the value the server function `delete_community_item` expects.
      */
     fun deleteItem(kind: String, id: Long) {
-        viewModelScope.launch {
-            reviews.deleteCommunityItem(kind, id).onFailure { error = "Could not delete it." }
-            load()
-        }
+        decide("Could not delete it. Check your connection.") { reviews.deleteCommunityItem(kind, id) }
     }
 }

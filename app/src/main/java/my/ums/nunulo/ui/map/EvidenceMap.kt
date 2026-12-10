@@ -38,6 +38,8 @@ private val SABAH_CENTRE = GeoPoint(5.55, 116.85)
 private const val FIT_PADDING_PX = 60
 /** Side of the square drawn for a published record, in dp. */
 private const val SQUARE_DP = 14
+/** Width of the disc drawn for a sighting whose exact spot is hidden, in dp. */
+private const val DISC_DP = 20
 
 /**
  * The marker for a published record: a blue square with a white edge. A square (not a pin) so that the two layers
@@ -54,6 +56,24 @@ fun recordSquare(map: MapView): Drawable {
     canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
     paint.color = NunuColors.Info.toArgb()
     canvas.drawRect(edge, edge, size - edge, size - edge, paint)
+    return BitmapDrawable(map.context.resources, bitmap)
+}
+
+/**
+ * The marker for a sighting whose exact spot is hidden: a green disc with a white edge. It keeps its size at every
+ * zoom, because the shaded area itself is only a few pixels wide when the map shows the whole of Sabah.
+ */
+fun approximateDisc(map: MapView): Drawable {
+    val density = map.context.resources.displayMetrics.density
+    val size = (DISC_DP * density).toInt()
+    val centre = size / 2f
+    val bitmap = createBitmap(size, size)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = android.graphics.Color.WHITE
+    canvas.drawCircle(centre, centre, centre, paint)
+    paint.color = NunuColors.Primary.toArgb()
+    canvas.drawCircle(centre, centre, centre - 2 * density, paint)
     return BitmapDrawable(map.context.resources, bitmap)
 }
 

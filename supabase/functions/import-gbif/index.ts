@@ -73,9 +73,9 @@ Deno.serve(async (req) => {
       // The plant's own name plus any other scientific names the library lists for it.
       const names: string[] = [plant.scientific_name, ...String(plant.synonyms ?? "").split(",")]
         .map((n) => n.trim()).filter((n) => n !== "");
+      // The names are looked up at the same time; results keep the names' order.
       const keys = new Set<number>();
-      for (const name of names) {
-        const key = await taxonKey(name);
+      for (const key of await Promise.all(names.map(taxonKey))) {
         if (key !== null) keys.add(key);
       }
       // Two names can lead to the same GBIF record, so rows are collected by record id before saving.

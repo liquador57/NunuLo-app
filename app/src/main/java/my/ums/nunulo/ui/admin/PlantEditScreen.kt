@@ -55,9 +55,6 @@ import my.ums.nunulo.ui.theme.NunuColors
 /** Growth forms an admin can pick for a plant (stored as plain text in the plant's category). */
 private val PLANT_CATEGORIES = listOf("Herb", "Shrub", "Tree", "Climber", "Fern")
 
-/** A sanity upper bound for a new source's publication year. */
-private const val LATEST_SOURCE_YEAR = 2100
-
 /**
  * State and actions for the plant form.
  *
@@ -73,6 +70,9 @@ class PlantEditViewModel(
     private val library: LibraryRepository,
     private val experts: ExpertRepository,
 ) : ViewModel() {
+    /** The plant's id: known from the start when editing, and after the first save for a new plant. */
+    private var savedId: Long? = plantId
+
     // ---- Expert sign-off ----
     /** Who has signed this entry off (null = nobody yet), as shown to users. */
     var reviewedByLabel by mutableStateOf<String?>(null)
@@ -118,6 +118,8 @@ class PlantEditViewModel(
     // ---- Photo and flags ----
     var imageUrl by mutableStateOf("")
     var imageCredit by mutableStateOf("")
+    /** Where the plant sits in the photo, 0 (top) to 1 (bottom); blank = centre. */
+    var imageFocus by mutableStateOf("")
     /** Sensitive species are hidden from the public map. */
     var sensitive by mutableStateOf(false)
     /** A sample entry is placeholder data that does not need a published source yet. */
@@ -163,7 +165,7 @@ class PlantEditViewModel(
     /** Every editable value joined into one text, used only to compare "now" with "as loaded". */
     private fun formText(): String = listOf(
         localName, scientificName, commonName, family, category, synonyms, partUsed, preparation, illness,
-        ailmentTags.sorted(), warnings, imageUrl, imageCredit, sensitive, sample, linkedCitations.toSortedMap(),
+        ailmentTags.sorted(), warnings, imageUrl, imageCredit, imageFocus, sensitive, sample, linkedCitations.toSortedMap(),
         lookAlikeName, lookAlikeToxic, lookAlikeFeature, newAuthor, newYear, newTitle, newJournal,
     ).joinToString("\u0001")
 
@@ -195,6 +197,7 @@ class PlantEditViewModel(
         warnings = p.warnings.orEmpty()
         imageUrl = p.imageUrl.orEmpty()
         imageCredit = p.imageCredit.orEmpty()
+        imageFocus = p.imageFocusY?.toString().orEmpty()
         synonyms = p.synonyms.orEmpty()
         ailmentTags = parseList(p.ailmentTags).toSet()
         sensitive = p.isSensitive
@@ -214,14 +217,18 @@ class PlantEditViewModel(
     }
 
     /** Validates the "Add a new source" fields, saves the source and links it to this plant. */
+    /** A problem with the "Add a new source" fields, shown under that button rather than at the end of the form. */
+    var sourceError by mutableStateOf<String?>(null)
+        private set
+
+    /** A problem with the look-alike fields, shown under them. */
+    var lookAlikeError by mutableStateOf<String?>(null)
+        private set
+
     fun addCitation() {
-        val year = newYear.trim().toIntOrNull()
-        error = when {
-            newAuthor.isBlank() || newTitle.isBlank() -> "Enter at least the author and title of the source."
-            year == null || year !in EARLIEST_SOURCE_YEAR..LATEST_SOURCE_YEAR -> "Enter the year the source was published."
-            else -> null
-        }
-        if (error != null || year == null) return
+        val year = parseSourceYear(newYear)
+        sourceError = newSourceError(newAuthor, newTitle, newYear)
+        if (sourceError != null || year == null) return
         viewModelScope.launch {
             admin.addCitation(NewCitation(newAuthor.trim(), year, newTitle.trim(), newJournal.trimOrNull()))
                 .onSuccess { c ->
@@ -233,7 +240,7 @@ class PlantEditViewModel(
                     newTitle = ""
                     newJournal = ""
                 }
-                .onFailure { error = "Could not add the source." }
+                .onFailure { sourceError = "Could not add the source. Check your connection." }
         }
     }
 
@@ -263,19 +270,19 @@ class PlantEditViewModel(
     fun saveLookAlike() {
         val id = plantId ?: return
         if (lookAlikeName.isBlank()) {
-            error = "Enter the look-alike's name."
+            lookAlikeError = "Enter the look-alike's name."
             return
         }
         viewModelScope.launch {
             upsertLookAlike(id)
                 .onSuccess {
                     clearLookAlikeFields()
-                    error = null
+                    lookAlikeError = null
                     info = "Look-alike saved."
                     loadLookAlikes()
                     library.refresh()
                 }
-                .onFailure { error = "Could not save the look-alike." }
+                .onFailure { lookAlikeError = "Could not save the look-alike. Check your connection." }
         }
     }
 
@@ -288,7 +295,7 @@ class PlantEditViewModel(
                     loadLookAlikes()
                     library.refresh()
                 }
-                .onFailure { error = "Could not delete the look-alike." }
+                .onFailure { lookAlikeError = "Could not delete the look-alike. Check your connection." }
         }
     }
 
@@ -309,31 +316,33 @@ class PlantEditViewModel(
         imageUrl.trimOrNull(), imageCredit.trimOrNull(), synonyms.trimOrNull(),
         // Kept in AILMENT_GROUPS order so the stored text is the same however the chips were tapped.
         AILMENT_GROUPS.filter { it in ailmentTags }.joinToString(", ").ifEmpty { null },
+        parsePhotoFocus(imageFocus),
     )
 
     /**
      * Validates and saves the plant, then its linked sources and any look-alike typed in the fields.
      *
-     * A new plant has no id until it is inserted, so after saving we refresh the local library and
-     * look the plant up by its scientific name to get the id for the source and look-alike rows.
+     * The insert returns a new plant's id, which the source and look-alike rows need. The id is kept, so if those
+     * fail, Save can be tapped again and updates the plant instead of trying to add it twice.
      */
     fun save(onDone: () -> Unit) {
         // The rules are in PlantFormRules.kt; each message is drawn beside its own field.
-        fieldErrors = plantFormErrors(localName, scientificName, warnings, sample, linkedCitations.size, imageUrl, imageCredit)
+        fieldErrors = plantFormErrors(localName, scientificName, warnings, sample, linkedCitations.size, imageUrl, imageCredit, imageFocus)
         error = if (fieldErrors.isEmpty()) null else "Some fields need fixing. They are marked in red above."
         if (fieldErrors.isNotEmpty()) return
         saving = true
         viewModelScope.launch {
-            admin.savePlant(plantId, toUpsert())
-                .onSuccess {
+            admin.savePlant(savedId, toUpsert())
+                .onSuccess { id ->
+                    savedId = id
+                    val sources = admin.setPlantCitations(id, linkedCitations.mapValues { it.value?.trimOrNull() })
+                    val lookAlike = if (lookAlikeName.isNotBlank()) upsertLookAlike(id) else Result.success(Unit)
+                    // Saved now, so a second try must not add the same look-alike again.
+                    if (lookAlike.isSuccess) clearLookAlikeFields()
                     library.refresh()
-                    val id = plantId ?: library.findMatch(scientificName)?.id
-                    if (id != null) {
-                        admin.setPlantCitations(id, linkedCitations.mapValues { it.value?.trimOrNull() })
-                        if (lookAlikeName.isNotBlank()) upsertLookAlike(id)
-                        library.refresh()
-                    }
-                    onDone()
+                    if (sources.isSuccess && lookAlike.isSuccess) onDone()
+                    else error = "The plant was saved, but its ${if (sources.isFailure) "sources" else "look-alike"} could not be. " +
+                        "Check your connection and tap Save again."
                 }
                 .onFailure { error = "Could not save. Is the scientific name already in the library?" }
             saving = false
@@ -523,6 +532,10 @@ private fun PhotoAndFlagFields(vm: PlantEditViewModel) {
         "Photo credit (author, licence, source)", vm.imageCredit, multi = true,
         error = vm.fieldErrors[PlantField.IMAGE_CREDIT],
     ) { vm.imageCredit = it }
+    Field(
+        "Photo focus: where the plant sits, 0 (top) to 1 (bottom); empty = centre", vm.imageFocus,
+        error = vm.fieldErrors[PlantField.IMAGE_FOCUS],
+    ) { vm.imageFocus = it }
     CheckRow("Sensitive species (hide it from the public map)", vm.sensitive) { vm.sensitive = it }
     CheckRow("Sample entry (not yet from a source)", vm.sample) { vm.sample = it }
 }
@@ -547,6 +560,7 @@ private fun SourcesCard(vm: PlantEditViewModel) {
         Field("Title", vm.newTitle) { vm.newTitle = it }
         Field("Journal, book or DOI", vm.newJournal) { vm.newJournal = it }
         SecondaryButton("Add and link this source", onClick = vm::addCitation)
+        vm.sourceError?.let { Text(it, style = NunuType.small, color = NunuColors.Danger) }
     }
 }
 
@@ -568,6 +582,7 @@ private fun LookAlikesCard(vm: PlantEditViewModel, isNew: Boolean, onDeleteReque
         Field("How to tell them apart", vm.lookAlikeFeature) { vm.lookAlikeFeature = it }
         CheckRow("This look-alike is toxic", vm.lookAlikeToxic) { vm.lookAlikeToxic = it }
         if (!isNew) SecondaryButton("Save look-alike", onClick = vm::saveLookAlike)
+        vm.lookAlikeError?.let { Text(it, style = NunuType.small, color = NunuColors.Danger) }
     }
 }
 

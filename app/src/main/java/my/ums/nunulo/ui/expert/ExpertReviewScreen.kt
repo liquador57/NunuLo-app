@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.expert
 
+import my.ums.nunulo.ui.theme.NunuShapes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -100,13 +101,13 @@ fun ExpertReviewScreen(vm: ExpertReviewViewModel, onBack: () -> Unit) {
         }
 
         // Evidence 2: where it was taken, against where the species has been collected before.
-        Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = MIN_MAP_HEIGHT).clip(RoundedCornerShape(12.dp))) {
+        Box(Modifier.fillMaxWidth().weight(1f).heightIn(min = MIN_MAP_HEIGHT).clip(NunuShapes.photo)) {
             EvidenceMap(s.latitude, s.longitude, vm.context?.nearby.orEmpty(), Modifier.fillMaxSize())
             Text(
-                nearestLine(s, vm.context),
+                nearestRecordText(vm.selectedPlantId != null, s.latitude != null, vm.context, vm.contextFailed),
                 style = NunuType.small,
                 modifier = Modifier.align(Alignment.BottomStart).padding(NunuSpace.s)
-                    .background(NunuColors.Surface, RoundedCornerShape(8.dp)).padding(horizontal = NunuSpace.s, vertical = NunuSpace.xs),
+                    .background(NunuColors.Surface, NunuShapes.pill).padding(horizontal = NunuSpace.s, vertical = NunuSpace.xs),
             )
             Box(
                 contentAlignment = Alignment.Center,
@@ -121,7 +122,8 @@ fun ExpertReviewScreen(vm: ExpertReviewViewModel, onBack: () -> Unit) {
 
         // Evidence 3: the warnings, as short chips. "Details" has the full wording and the rest of the answers.
         Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            if (vm.flags.isEmpty()) {
+            // "No flags" only when everything was checked, including the published records.
+            if (vm.flags.isEmpty() && vm.context != null) {
                 IconPill(Icons.Filled.CheckCircle, "No flags", NunuColors.SuccessSoft, NunuColors.Success)
             }
             vm.flags.forEach { IconPill(Icons.Filled.Flag, it.short, NunuColors.WarningSoft, NunuColors.Warning) }
@@ -177,7 +179,7 @@ fun ExpertReviewScreen(vm: ExpertReviewViewModel, onBack: () -> Unit) {
             startIndex = index, onClose = { viewing = null },
         )
     }
-    if (showDetails && s != null) DetailsSheet(s, vm.flags, vm.context, onClose = { showDetails = false })
+    if (showDetails && s != null) DetailsSheet(s, vm.flags, vm.context, vm.contextFailed, vm.selectedPlantId != null, onClose = { showDetails = false })
     if (mapOpen && s != null) {
         Dialog(onDismissRequest = { mapOpen = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.fillMaxSize().background(NunuColors.Page)) {
@@ -195,16 +197,6 @@ fun ExpertReviewScreen(vm: ExpertReviewViewModel, onBack: () -> Unit) {
     }
 }
 
-/** The line drawn over the evidence map: how far the nearest published record is, or why there is none. */
-private fun nearestLine(s: SightingRow, context: ReviewContext?): String = when {
-    context == null -> "Loading published records…"
-    context.recordCount == 0 -> ReviewFlag.NO_RECORDS.text
-    s.latitude == null || context.nearestDistanceM == null -> "${context.recordCount} published records · sighting has no location"
-    else -> "Nearest record ${formatDistance(context.nearestDistanceM)}" +
-        (context.nearestLabel?.let { " · " + it.removePrefix("Herbarium specimen · ") } ?: "") +
-        (context.nearestYear?.let { ", $it" } ?: "")
-}
-
 /** One square evidence photo with its word under it; an empty slot says the photo is missing. */
 @Composable
 private fun EvidencePhoto(label: String, url: String?, onOpen: () -> Unit, modifier: Modifier) {
@@ -219,13 +211,13 @@ private fun EvidencePhoto(label: String, url: String?, onOpen: () -> Unit, modif
 private fun DecisionButton(label: String, color: Color, filled: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     if (filled) {
         Button(
-            onClick = onClick, enabled = enabled, shape = RoundedCornerShape(14.dp),
+            onClick = onClick, enabled = enabled, shape = NunuShapes.button,
             colors = ButtonDefaults.buttonColors(containerColor = color),
             modifier = modifier.heightIn(min = 52.dp),
         ) { Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     } else {
         OutlinedButton(
-            onClick = onClick, enabled = enabled, shape = RoundedCornerShape(14.dp),
+            onClick = onClick, enabled = enabled, shape = NunuShapes.button,
             border = BorderStroke(1.dp, color),
             colors = ButtonDefaults.outlinedButtonColors(containerColor = NunuColors.Surface, contentColor = color),
             modifier = modifier.heightIn(min = 52.dp),
@@ -267,14 +259,16 @@ private fun SpeciesPicker(plants: List<PlantEntity>, selectedPlantId: Long?, onS
 /** Everything that does not fit on the one screen: each flag in full, and the contributor's other answers. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailsSheet(s: SightingRow, flags: List<ReviewFlag>, context: ReviewContext?, onClose: () -> Unit) {
+private fun DetailsSheet(
+    s: SightingRow, flags: List<ReviewFlag>, context: ReviewContext?, contextFailed: Boolean, speciesChosen: Boolean, onClose: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onClose, containerColor = NunuColors.Surface) {
         Column(
             verticalArrangement = Arrangement.spacedBy(NunuSpace.s),
             modifier = Modifier.fillMaxWidth().padding(horizontal = NunuSpace.xl).navigationBarsPadding(),
         ) {
             Text("Sighting details", style = NunuType.heading)
-            if (flags.isEmpty()) Text("No warnings for this sighting.", style = NunuType.body)
+            if (flags.isEmpty() && context != null) Text("No warnings for this sighting.", style = NunuType.body)
             flags.forEach { flag ->
                 Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.s), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Flag, contentDescription = null, tint = NunuColors.Warning, modifier = Modifier.size(18.dp))
@@ -292,7 +286,12 @@ private fun DetailsSheet(s: SightingRow, flags: List<ReviewFlag>, context: Revie
             )
             DetailRow("Place", s.locationName ?: "Not given")
             DetailRow("On the public map", if (s.blurLocation) "Blurred to about 11 km" else "Exact point")
-            DetailRow("Published records", context?.recordCount?.toString() ?: "Loading…")
+            DetailRow("Published records", when {
+                !speciesChosen -> "Choose a species first"
+                context != null -> context.recordCount.toString()
+                contextFailed -> "Could not be loaded"
+                else -> "Loading…"
+            })
             DetailRow("Submitted", s.createdAt.take(10))
             PrimaryButton("Close", onClick = onClose, modifier = Modifier.padding(vertical = NunuSpace.m))
         }

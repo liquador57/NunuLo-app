@@ -33,17 +33,23 @@ class NunuLoApp : Application(), SingletonImageLoader.Factory {
 
     /** Plant photos come from Wikimedia Commons, which asks every app to identify itself. */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        val client = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                chain.proceed(
-                    chain.request().newBuilder()
-                        .header("User-Agent", "NunuLo/${BuildConfig.VERSION_NAME} (Android; UMS final-year project)")
-                        .build()
-                )
-            }
-            .build()
+        // Coil calls callFactory once, on its own background thread, when the first photo is downloaded; building
+        // the OkHttp client there keeps that work off the main thread while the first screen is drawn.
+        val client = {
+            OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    chain.proceed(
+                        chain.request().newBuilder()
+                            .header(
+                                "User-Agent", "NunuLo/${BuildConfig.VERSION_NAME} (Android; UMS final-year project)",
+                            )
+                            .build()
+                    )
+                }
+                .build()
+        }
         return ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = client)) }
             .build()
     }
 }

@@ -219,6 +219,23 @@ library) and `pending_sightings` (the upload queue); SharedPreferences for conse
 Security change: approved local names are no longer readable straight from `name_variants` (that showed who shared
 a name even without their consent); the app reads them through `public_name_variants`.
 
+## New in version 2.1.0 (UI revamp)
+
+- **Plant-name setting.** English by default; Traditional (cited), Scientific or Malay on request. On Home (under
+  My sightings, for citizens and guests), in Me → Settings (every role) and as a dropdown in the Library. Names
+  follow it in the library list (sorted by the shown name), plant profile, identify result, map, My sightings and
+  sighting details. A plant without that kind of name shows its traditional name with a "local name" tag; no
+  name is ever invented. Rules: `data/repository/PlantNames.kt` (unit-tested); setting: `NameModeStore`.
+- **Rainforest look.** Warm paper page, green Home header ending in a fringe of leaves, Fraunces titles and Inter
+  text (bundled, so offline too), leaf-tip shapes on cards, tiles and main buttons. Anything that frames a plant
+  photo or a map stays a plain rounded rectangle; nothing is drawn over a plant.
+- **Photo focus.** Library photos carry where the plant sits (`image_focus_y`), so square crops keep the plant in
+  view. Admins can edit it in the plant form. Needs `iteration7_image_focus.sql` applied.
+- **Motion.** Only on interaction, 80–250 ms (the identify confidence bar 350 ms), no bounce: buttons press in,
+  screens fade and rise, tabs crossfade, photos grow from where they were tapped, the first list rows fade in,
+  chips and status chips crossfade, the map card slides up. A pulsing leaf replaces the spinner while
+  identifying. The phone's "remove animations" setting switches it all off. All values: `ui/theme/Motion.kt`.
+
 ## Known limitations and unfinished parts
 
 - **Push needs Firebase set up** (`google-services.json` in `app/` and the `FCM_SERVICE_ACCOUNT` secret). Without

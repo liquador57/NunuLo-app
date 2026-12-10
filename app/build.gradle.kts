@@ -35,8 +35,8 @@ android {
         applicationId = "my.ums.nunulo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "2.0.0"
+        versionCode = 10
+        versionName = "2.1.0"
 
         buildConfigField("String", "SUPABASE_URL", localProp("SUPABASE_URL"))
         buildConfigField("String", "SUPABASE_KEY", localProp("SUPABASE_KEY"))
@@ -56,7 +56,10 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release")
-            isMinifyEnabled = false
+            // R8 removes unused code and resources (most of the extended icon set, unused library classes) and
+            // optimises the rest: a much smaller APK and faster start-up. Keep rules: proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

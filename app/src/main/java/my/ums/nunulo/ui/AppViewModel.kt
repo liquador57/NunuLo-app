@@ -46,6 +46,14 @@ internal fun offlineSession(status: SessionStatus, previous: SessionUi): Session
     else -> null
 }
 
+/**
+ * The profile to show for user [uid]: the one just [fetched], else the [current] one, else the one [saved] on the
+ * phone (an offline start). Another account's profile is never used. [uid] is null while an expired token waits for
+ * the network; the saved profile is removed on sign-out, so it can only belong to this user.
+ */
+internal fun profileToShow(uid: String?, fetched: ProfileDto?, current: ProfileDto?, saved: ProfileDto?): ProfileDto? =
+    listOfNotNull(fetched, current, saved).firstOrNull { uid == null || it.id == uid }
+
 /** Delays between library download attempts at start-up: 3 s, then 10 s, then 30 s. */
 private val LIBRARY_RETRY_DELAYS_MS = listOf(3_000L, 10_000L, 30_000L)
 
@@ -83,21 +91,25 @@ class AppViewModel(
     /** Citizen Home: the user's sightings by status; null when signed out or not loaded yet. */
     val sightingSummary: StateFlow<SightingSummary?> = _sightingSummary.asStateFlow()
 
-    private val _namesWaiting = MutableStateFlow(0)
-    /** Expert Home: local names waiting for a decision. */
-    val namesWaiting: StateFlow<Int> = _namesWaiting.asStateFlow()
+    private val _ownWaiting = MutableStateFlow(0)
+    /** Expert Home: the expert's own sightings, which only another expert can review. */
+    val ownWaiting: StateFlow<Int> = _ownWaiting.asStateFlow()
 
-    private val _claimsWaiting = MutableStateFlow(0)
-    /** Expert Home: traditional-use claims waiting for a label. */
-    val claimsWaiting: StateFlow<Int> = _claimsWaiting.asStateFlow()
+    private val _namesWaiting = MutableStateFlow<Int?>(null)
+    /** Expert Home: local names waiting for a decision; null until it has loaded. */
+    val namesWaiting: StateFlow<Int?> = _namesWaiting.asStateFlow()
+
+    private val _claimsWaiting = MutableStateFlow<Int?>(null)
+    /** Expert Home: traditional-use claims waiting for a label; null until it has loaded. */
+    val claimsWaiting: StateFlow<Int?> = _claimsWaiting.asStateFlow()
 
     /** Expert Home: library entries with no expert sign-off yet (read from the offline library). */
     val plantsAwaitingReview: StateFlow<Int> =
         library.awaitingReviewCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    private val _pendingApplications = MutableStateFlow(0)
-    /** Admin Home: expert applications waiting for a decision. */
-    val pendingApplications: StateFlow<Int> = _pendingApplications.asStateFlow()
+    private val _pendingApplications = MutableStateFlow<Int?>(null)
+    /** Admin Home: expert applications waiting for a decision; null until it has loaded. */
+    val pendingApplications: StateFlow<Int?> = _pendingApplications.asStateFlow()
 
     private val _credits = MutableStateFlow<String?>(null)
     /** Admin Home: the Plant.id balance as one line; null until it has loaded. */
@@ -135,22 +147,26 @@ class AppViewModel(
     private suspend fun onSessionStatus(status: SessionStatus) {
         when (status) {
             is SessionStatus.Authenticated -> {
-                // Offline the profile can't load; keep the one we already have.
-                _session.value = SessionUi(
-                    loading = false, signedIn = true,
-                    profile = auth.profile().getOrNull() ?: _session.value.profile,
-                )
+                // Show the profile we already know first: offline the server cannot be asked, and without the role an
+                // expert or admin would be shown as a guest with the citizen's tabs.
+                val uid = auth.currentUserId()
+                val known = profileToShow(uid, null, _session.value.profile, auth.savedProfile())
+                if (known != null) _session.value = SessionUi(loading = false, signedIn = true, profile = known)
+                _session.value = SessionUi(loading = false, signedIn = true, profile = auth.profile().getOrNull() ?: known)
                 // Don't hold up the session collector with network calls.
                 viewModelScope.launch { workspace.sync() }
                 refreshBadges()
             }
             is SessionStatus.NotAuthenticated -> {
                 _session.value = SessionUi(loading = false, signedIn = false)
+                auth.forgetSavedProfile()
                 // Expired or revoked session: the old account's bookmarks must not stay on the phone.
                 workspace.wipeIfAccountData()
             }
             // offlineSession always returns a value for RefreshFailure.
-            is SessionStatus.RefreshFailure -> offlineSession(status, _session.value)?.let { _session.value = it }
+            is SessionStatus.RefreshFailure -> offlineSession(status, _session.value)?.let {
+                _session.value = it.copy(profile = profileToShow(auth.currentUserId(), null, it.profile, auth.savedProfile()))
+            }
             else -> Unit
         }
     }
@@ -162,13 +178,23 @@ class AppViewModel(
             if (!s.signedIn) {
                 _unread.value = 0
                 _waiting.value = null
+                _ownWaiting.value = 0
+                _namesWaiting.value = null
+                _claimsWaiting.value = null
+                _pendingApplications.value = null
                 _sightingSummary.value = null
                 return@launch
             }
+            // The profile may have failed to load at sign-in (offline, or the server was down). Without it the
+            // role is unknown, so experts and admins would lose their tabs; try again until it loads.
+            if (s.profile == null) {
+                auth.profile().getOrNull()?.let { p -> _session.value = _session.value.copy(profile = p) }
+            }
             notifications.unreadCount().onSuccess { _unread.value = it }
-            val role = s.profile?.role
+            val role = _session.value.profile?.role
             val canReview = role == "expert" || role == "admin"
-            _waiting.value = if (canReview) reviews.pendingSightings().getOrNull()?.size else null
+            // A failed request (offline) keeps the last number: an unknown queue must not look like an empty one.
+            if (canReview) reviews.pendingSightings().onSuccess { _waiting.value = it.size } else _waiting.value = null
             refreshHomeNumbers(role)
         }
     }
@@ -178,6 +204,7 @@ class AppViewModel(
         when (role) {
             "expert" -> {
                 reviews.pendingNames().onSuccess { _namesWaiting.value = it.size }
+                reviews.ownWaiting().onSuccess { _ownWaiting.value = it.sightings }
                 reviews.unlabelledClaims().onSuccess { _claimsWaiting.value = it.size }
             }
             "admin" -> {

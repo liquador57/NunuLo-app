@@ -4,7 +4,10 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import my.ums.nunulo.data.local.CitationEntity
 import my.ums.nunulo.data.local.LibraryDao
@@ -33,14 +36,16 @@ class LibraryRepository(
     private val dao: LibraryDao,
     private val supabase: SupabaseClient,
 ) {
-    fun plants(query: String): Flow<List<PlantEntity>> = dao.observePlants(query.trim())
-    fun plant(id: Long): Flow<PlantEntity?> = dao.observePlant(id)
-    fun names(plantId: Long): Flow<List<NameVariantEntity>> = dao.observeNames(plantId)
-    fun lookAlikes(plantId: Long): Flow<List<LookAlikeEntity>> = dao.observeLookAlikes(plantId)
-    fun citations(plantId: Long): Flow<List<PlantCitation>> = dao.observeCitations(plantId)
-    val plantCount: Flow<Int> = dao.observeCount()
+    // Room re-emits whenever a table is written, and refresh() rewrites every library table with mostly the same
+    // rows. distinctUntilChanged drops those identical emissions so screens do not redraw for nothing.
+    fun plants(query: String): Flow<List<PlantEntity>> = dao.observePlants(escapeLike(query.trim())).distinctUntilChanged()
+    fun plant(id: Long): Flow<PlantEntity?> = dao.observePlant(id).distinctUntilChanged()
+    fun names(plantId: Long): Flow<List<NameVariantEntity>> = dao.observeNames(plantId).distinctUntilChanged()
+    fun lookAlikes(plantId: Long): Flow<List<LookAlikeEntity>> = dao.observeLookAlikes(plantId).distinctUntilChanged()
+    fun citations(plantId: Long): Flow<List<PlantCitation>> = dao.observeCitations(plantId).distinctUntilChanged()
+    val plantCount: Flow<Int> = dao.observeCount().distinctUntilChanged()
     /** Library entries with no real expert sign-off yet. */
-    val awaitingReviewCount: Flow<Int> = dao.observeAwaitingReviewCount()
+    val awaitingReviewCount: Flow<Int> = dao.observeAwaitingReviewCount().distinctUntilChanged()
 
     /** Matches a Plant.id species name to a cited library entry (exact species or a listed synonym). */
     suspend fun findMatch(scientificName: String): PlantEntity? =
@@ -53,16 +58,29 @@ class LibraryRepository(
      * Downloads the whole library (plants, look-alikes, sources, links, approved local names) and replaces the
      * Room copy in one go. Returns the number of plants. If any download fails, Room is left unchanged.
      */
-    suspend fun refresh(): Result<Int> = runCatching {
-        val plants = supabase.from("verified_plants").select().decodeList<PlantDto>()
-        val lookAlikes = supabase.from("look_alikes").select().decodeList<LookAlikeDto>()
-        val citations = supabase.from("source_citations").select().decodeList<CitationDto>()
-        val links = supabase.from("plant_citations").select().decodeList<PlantCitationDto>()
-        val names = supabase.postgrest.rpc("public_name_variants").decodeList<PublicNameDto>()
+    suspend fun refresh(): Result<Int> = runCatching { coroutineScope {
+        // The seven downloads do not depend on each other, so they run at the same time (one round trip of
+        // waiting instead of seven). If one fails, coroutineScope cancels the rest and nothing is written.
+        val plantsJob = async { supabase.from("verified_plants").select().decodeList<PlantDto>() }
+        val lookAlikesJob = async { supabase.from("look_alikes").select().decodeList<LookAlikeDto>() }
+        val citationsJob = async { supabase.from("source_citations").select().decodeList<CitationDto>() }
+        val linksJob = async { supabase.from("plant_citations").select().decodeList<PlantCitationDto>() }
+        val namesJob = async { supabase.postgrest.rpc("public_name_variants").decodeList<PublicNameDto>() }
         // Who signed each entry off (only signed-off entries come back), keyed by plant for the merge below.
-        val reviews = supabase.postgrest.rpc("public_plant_reviews").decodeList<PlantReviewDto>().associateBy { it.plantId }
+        val reviewsJob = async {
+            supabase.postgrest.rpc("public_plant_reviews").decodeList<PlantReviewDto>().associateBy { it.plantId }
+        }
         // Published records for the map (herbarium specimens), kept on the phone so that layer works offline.
-        val references = supabase.postgrest.rpc("public_reference_localities").decodeList<ReferenceLocalityDto>()
+        val referencesJob = async {
+            supabase.postgrest.rpc("public_reference_localities").decodeList<ReferenceLocalityDto>()
+        }
+        val plants = plantsJob.await()
+        val lookAlikes = lookAlikesJob.await()
+        val citations = citationsJob.await()
+        val links = linksJob.await()
+        val names = namesJob.await()
+        val reviews = reviewsJob.await()
+        val references = referencesJob.await()
         dao.replaceAll(
             plants = plants.map {
                 PlantEntity(
@@ -75,6 +93,7 @@ class LibraryRepository(
                     reviewedByLabel = reviews[it.id]?.reviewedByLabel,
                     reviewedAt = reviews[it.id]?.reviewedAt,
                     reviewIsDemo = reviews[it.id]?.isDemo ?: false,
+                    imageFocusY = it.imageFocusY,
                 )
             },
             lookAlikes = lookAlikes.map { LookAlikeEntity(it.id, it.plantId, it.name, it.isToxic, it.feature) },
@@ -95,9 +114,11 @@ class LibraryRepository(
             )
         })
         plants.size
-    }
+    } }
 
     /** Published records for the map: one plant's, or every plant's when [plantId] is null. Works offline. */
+    // No distinctUntilChanged here: the map reloads plant names on each emission, so a sync that only renames a
+    // plant still reaches it. The map's remember keys already skip redrawing markers for an identical list.
     fun referenceRecords(plantId: Long?): Flow<List<ReferenceLocalityEntity>> = dao.observeReferenceLocalities(plantId)
 
     /** How many published records each plant has (plant id to count). */

@@ -1,5 +1,9 @@
 package my.ums.nunulo.ui.me
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import my.ums.nunulo.ui.components.NameModePicker
+import my.ums.nunulo.ui.components.LocalSetNameMode
+import my.ums.nunulo.ui.components.LocalNameMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -145,6 +149,16 @@ fun MeScreen(
                 // Experts have no Manage tab, so their way into library curation lives here.
                 if (profile.role == "expert") {
                     MenuRow(Icons.AutoMirrored.Filled.MenuBook, "Library curation", "Edit and sign off plant entries", onClick = onCuration)
+                }
+            }
+            MenuGroup("Settings") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(NunuSpace.m),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = NunuSpace.l, vertical = NunuSpace.s),
+                ) {
+                    Text("Plant names", style = NunuType.body, modifier = Modifier.weight(1f))
+                    NameModePicker(LocalNameMode.current, LocalSetNameMode.current, compact = true)
                 }
             }
             MenuGroup("Account") {

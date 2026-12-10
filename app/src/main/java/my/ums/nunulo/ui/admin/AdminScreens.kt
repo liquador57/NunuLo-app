@@ -82,7 +82,13 @@ class AdminViewModel(
     val isAdmin: Boolean = true,
 ) : ViewModel() {
     val tabs = if (isAdmin) AdminTab.entries.toList() else listOf(AdminTab.LIBRARY, AdminTab.SOURCES)
-    var tab by mutableStateOf(AdminTab.LIBRARY)
+    private var shownTab by mutableStateOf(AdminTab.LIBRARY)
+    var tab: AdminTab
+        get() = shownTab
+        set(value) {
+            shownTab = value
+            message = null // a message about another tab ("Could not export") must not follow the admin around
+        }
     var plants by mutableStateOf<List<PlantEntity>>(emptyList())
         private set
     var users by mutableStateOf<List<ProfileDto>>(emptyList())
@@ -145,8 +151,8 @@ class AdminViewModel(
 
     /** Validates and saves edits to a source; [onDone] closes the edit dialog on success. */
     fun saveCitation(c: CitationDto, author: String, year: String, title: String, journal: String, onDone: () -> Unit) {
-        val y = year.trim().toIntOrNull()
-        if (author.isBlank() || title.isBlank() || y == null || y !in EARLIEST_SOURCE_YEAR..LocalDate.now().year) {
+        val y = parseSourceYear(year)
+        if (author.isBlank() || title.isBlank() || y == null) {
             message = "Enter the author, title and a valid year."
             return
         }
@@ -326,7 +332,8 @@ fun AdminScreen(vm: AdminViewModel, onBack: () -> Unit, onEditPlant: (Long) -> U
     }
     if (addingExpert) {
         AddExpertDialog(
-            candidates = vm.users.filter { it.role == "citizen" },
+            // Kept until the user list changes, so the open dialog is not recomposed with a fresh copy each time.
+            candidates = remember(vm.users) { vm.users.filter { it.role == "citizen" } },
             onSave = { user, form, isDemo -> addingExpert = false; vm.enterExpert(user, form, isDemo) },
             onDismiss = { addingExpert = false },
         )
@@ -413,7 +420,7 @@ private fun LazyListScope.libraryTab(
     items(if (onlyAwaitingReview) awaiting else plants, key = { it.id }) { p ->
         val status = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo)
         val records = vm.referenceCounts[p.id] ?: 0
-        PlantRow(p.localName, p.scientificName, "$records records · $status", imageUrl = p.imageUrl) {
+        PlantRow(p.localName, p.scientificName, "${if (records == 1) "1 record" else "$records records"} · $status", imageUrl = p.imageUrl) {
             onEditPlant(p.id)
         }
     }

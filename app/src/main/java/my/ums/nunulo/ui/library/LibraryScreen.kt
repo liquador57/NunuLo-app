@@ -1,5 +1,24 @@
 package my.ums.nunulo.ui.library
 
+import androidx.compose.foundation.layout.offset
+import my.ums.nunulo.ui.theme.LeafCorner
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
+import my.ums.nunulo.ui.theme.rowEnter
+import my.ums.nunulo.ui.theme.rememberListIntro
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.remember
+import my.ums.nunulo.data.repository.parseCommonNames
+import my.ums.nunulo.data.repository.shownName
+import my.ums.nunulo.ui.components.photoAlignment
+import my.ums.nunulo.ui.components.shown
+import my.ums.nunulo.ui.components.NameModePicker
+import my.ums.nunulo.ui.components.LocalSetNameMode
+import my.ums.nunulo.ui.components.LocalNameMode
 import my.ums.nunulo.ui.theme.NunuType
 import my.ums.nunulo.ui.theme.MIN_TOUCH
 import androidx.compose.material3.InputChip
@@ -57,6 +76,15 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
     val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
 
+    // Plants are listed A to Z by the name the setting shows (English by default).
+    val nameMode = LocalNameMode.current
+    val sorted = remember(plants, nameMode) {
+        plants.sortedBy { shownName(it.localName, it.scientificName, it.commonName, nameMode).text.lowercase() }
+    }
+    val intro = rememberListIntro()
+    // A pale leaf in the top corner; the list scrolls over it.
+    Box(Modifier.fillMaxSize()) {
+    LeafCorner(Modifier.align(Alignment.TopEnd).offset(x = 50.dp, y = (-30).dp).size(170.dp))
     // LazyColumn only composes the rows on screen, so a long library scrolls smoothly.
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -71,6 +99,7 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
                 placeholder = { Text("Search name, use or ailment") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 singleLine = true,
+                shape = NunuShapes.pill,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -89,12 +118,21 @@ fun LibraryScreen(vm: LibraryViewModel, onOpenPlant: (Long) -> Unit) {
         if (!filter.isEmpty) {
             item { ActiveFilters(filter, onChange = { vm.filter.value = it }) }
         }
-        item { OfflineCountLine(plants.size) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OfflineCountLine(plants.size, Modifier.weight(1f))
+                NameModePicker(nameMode, LocalSetNameMode.current, compact = true)
+            }
+        }
         if (plants.isEmpty()) {
             item { EmptyMessage(query, filter, onClearFilters = { vm.filter.value = LibraryFilter() }) }
         }
         // Stable keys let Compose keep each row's state when the list is re-filtered.
-        items(plants, key = { it.id }) { p -> LibraryPlantRow(p, onOpenPlant) }
+        // contentType: plant rows are reused for each other, not for the header items above.
+        itemsIndexed(sorted, key = { _, p -> p.id }, contentType = { _, _ -> "plant" }) { i, p ->
+            Box(Modifier.rowEnter(i, intro)) { LibraryPlantRow(p, onOpenPlant) }
+        }
+    }
     }
 }
 
@@ -114,8 +152,8 @@ private fun RecentSearchesRow(recent: List<String>, onPick: (String) -> Unit, on
 }
 
 @Composable
-private fun OfflineCountLine(count: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun OfflineCountLine(count: Int, modifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = modifier) {
         Icon(Icons.Filled.CheckCircle, null, tint = NunuColors.Success, modifier = Modifier.size(16.dp))
         Text(
             "Works offline · $count ${if (count == 1) "plant" else "plants"} shown",
@@ -146,11 +184,15 @@ private fun EmptyMessage(query: String, filter: LibraryFilter, onClearFilters: (
 
 @Composable
 private fun LibraryPlantRow(p: PlantEntity, onOpenPlant: (Long) -> Unit) {
+    val name = p.shown()
     PlantRow(
         title = p.localName,
-        scientificName = p.scientificName,
+        // Under "Scientific" the second line gives the everyday name instead (English, else the traditional one).
+        scientificName = if (name.italic) parseCommonNames(p.commonName).english ?: p.localName else p.scientificName,
         meta = if (p.isSample) "Sample entry" else reviewPillText(p.reviewedByLabel, p.reviewIsDemo),
         imageUrl = p.imageUrl,
+        imageAlignment = photoAlignment(p.imageFocusY),
+        name = name,
         onClick = { onOpenPlant(p.id) },
     )
 }
@@ -165,10 +207,19 @@ private fun ChipRow(label: String, options: List<String>, selected: String?, onS
     ) {
         Text(label, style = NunuType.small, color = NunuColors.TextSecondary, modifier = Modifier.width(72.dp))
         options.forEach { o ->
+            val on = o == selected
+            // Selecting a chip crossfades its colours (Motion.CHIP) instead of switching instantly.
+            val fill by animateColorAsState(if (on) NunuColors.LeafSoft else NunuColors.Surface, tween(Motion.CHIP), label = "chip")
+            val ink by animateColorAsState(if (on) NunuColors.Deep else NunuColors.Text, tween(Motion.CHIP), label = "chipText")
             FilterChip(
-                selected = o == selected,
-                onClick = { onSelect(if (o == selected) null else o) },
+                selected = on,
+                onClick = { onSelect(if (on) null else o) },
                 label = { Text(o, style = NunuType.small) },
+                shape = NunuShapes.pill,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = fill, selectedContainerColor = fill,
+                    labelColor = ink, selectedLabelColor = ink, selectedLeadingIconColor = ink,
+                ),
                 modifier = Modifier.heightIn(min = MIN_TOUCH),
             )
         }

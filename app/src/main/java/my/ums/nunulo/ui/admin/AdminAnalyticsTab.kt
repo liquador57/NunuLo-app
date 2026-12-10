@@ -1,5 +1,6 @@
 package my.ums.nunulo.ui.admin
 
+import my.ums.nunulo.ui.home.countOf
 import my.ums.nunulo.ui.theme.NunuType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +45,7 @@ fun LazyListScope.analyticsTab(a: AnalyticsDto?) {
     item {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatTile("Waiting for review", (a.queue["sightings"] ?: 0).toString(),
-                "${a.queue["names"] ?: 0} names · ${a.queue["claims"] ?: 0} claims", Modifier.weight(1f))
+                "${countOf(a.queue["names"] ?: 0, "name")} · ${countOf(a.queue["claims"] ?: 0, "claim")}", Modifier.weight(1f))
             StatTile("Active contributors", a.activeContributors.toString(), "last 30 days", Modifier.weight(1f))
         }
     }

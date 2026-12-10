@@ -35,6 +35,11 @@ Final Year Project, Universiti Malaysia Sabah.
 
 Plant photos are hot-linked from Wikimedia Commons; each plant stores its author, licence and source page in
 `image_credit`, shown under the photo. `synonyms` lists other scientific names so Plant.id results still match.
+Since 2.1.0, `image_focus_y` (0 top – 1 bottom) says where the plant sits in its photo, so square crops keep it in
+view; apply `supabase/migrations/iteration7_image_focus.sql` once for it to take effect.
+
+The app bundles two fonts under the SIL Open Font Licence 1.1: Fraunces (titles) and Inter (everything else),
+from github.com/google/fonts. Their licence texts are in `app/src/main/assets/licenses/`.
 
 ## Project layout
 ```
@@ -85,9 +90,12 @@ reads "Cited · awaiting expert review" until one does. Each has `ailment_tags` 
 6. **Done (v2.0.0):** the examiners' four points: a non-plant photo returns no species; only a credentialed expert
    reviews (admins cannot); the map shows published herbarium records and expert-confirmed wild sightings; every
    screen rebuilt on Nielsen's heuristics.
+7. **Done (v2.1.0):** UI revamp: "rainforest" look (warm paper page, green header with a leaf fringe, Fraunces and
+   Inter fonts, leaf-tip shapes that never frame a plant photo), a plant-name setting (English by default;
+   traditional, scientific or Malay), crops centred on the plant, and short, calm interaction animations.
 
 ## Tests
-- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (125 tests: matching, filters, sync, validation, the gate, capture,
+- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (146 tests: matching, filters, sync, validation, the gate, capture,
   log steps, review flags, roles and tabs).
 - Server unit tests: `node --test supabase/functions/identify/gate.test.ts supabase/functions/import-gbif/gbif.test.ts`.
 - Security tests: run `supabase/tests/pentest.sql`, `pentest_v2_expert.sql` and `pentest_v2_map.sql` in the Supabase SQL editor.

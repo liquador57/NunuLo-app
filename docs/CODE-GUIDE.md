@@ -75,6 +75,11 @@ app/src/main/java/my/ums/nunulo/
     NunuLoNavHost.kt      Map of all screens (routes), bottom tabs, badges, push permission
     AppViewModel.kt       App-wide state: who is signed in, badges, library sync status
     components/, theme/   Shared buttons/cards/photo capture, colours
+                          theme/Theme.kt   colours, fonts (Fraunces, Inter), NunuShapes (leaf-tip), type
+                          theme/Decor.kt   LeafCorner and LeafFringe drawings
+                          theme/Motion.kt  every animation duration and curve, press and list-row effects
+                          components/NameModePicker.kt  plant-name setting UI (LocalNameMode)
+                          components/PhotoFocus.kt      crop alignment from a plant's photo focus
     onboarding/ auth/ home/ library/ identify/ map/ sightings/ expert/ admin/ me/
                           One folder per feature, each with its Screen(s) and ViewModel(s)
 

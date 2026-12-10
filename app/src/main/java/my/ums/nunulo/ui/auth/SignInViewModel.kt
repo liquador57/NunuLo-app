@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import my.ums.nunulo.data.repository.AuthRepository
+import my.ums.nunulo.ui.me.validateDisplayName
 
 // State and actions for SignInScreen: sign in, create an account, or request a password-reset email.
 // Fields use Compose mutableStateOf so the screen redraws when they change.
@@ -24,7 +25,7 @@ data class SignInErrors(val name: String? = null, val email: String? = null, val
  * A name is only needed when creating an account ([isRegister]).
  */
 fun signInErrors(isRegister: Boolean, name: String, email: String, password: String) = SignInErrors(
-    name = if (isRegister && name.isBlank()) "Enter your name." else null,
+    name = if (isRegister) validateDisplayName(name) else null, // the same rule as renaming later
     email = if (!email.contains('@')) "Enter a valid email address, like name@example.com." else null,
     password = if (password.length < MIN_PASSWORD_LENGTH) "Use at least $MIN_PASSWORD_LENGTH characters." else null,
 )

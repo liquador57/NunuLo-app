@@ -26,10 +26,10 @@ abstract class LibraryDao {
         """
         SELECT * FROM plants
         WHERE :q = ''
-           OR localName LIKE '%' || :q || '%'
-           OR scientificName LIKE '%' || :q || '%'
-           OR commonName LIKE '%' || :q || '%'
-           OR illnessTreated LIKE '%' || :q || '%'
+           OR localName LIKE '%' || :q || '%' ESCAPE '!'
+           OR scientificName LIKE '%' || :q || '%' ESCAPE '!'
+           OR commonName LIKE '%' || :q || '%' ESCAPE '!'
+           OR illnessTreated LIKE '%' || :q || '%' ESCAPE '!'
         ORDER BY localName
         """
     )

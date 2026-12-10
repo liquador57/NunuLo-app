@@ -5,6 +5,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,9 +79,12 @@ class WorkspaceRepository(
         get() = prefs.getString("owner", null)
         set(value) { prefs.edit().putString("owner", value).apply() }
 
+    // The saved list joins the plants table, so a library refresh re-emits it unchanged; skip those repeats.
     val saved: Flow<List<SavedPlant>> = dao.observeSaved().map { rows -> rows.map { SavedPlant(it.plant, it.savedNote) } }
-    fun isSaved(plantId: Long): Flow<Boolean> = dao.observeIsSaved(plantId)
-    val recentSearches: Flow<List<String>> = dao.observeRecentSearches()
+        .distinctUntilChanged()
+    fun isSaved(plantId: Long): Flow<Boolean> = dao.observeIsSaved(plantId).distinctUntilChanged()
+    // Marking searches as uploaded rewrites the table without changing this list.
+    val recentSearches: Flow<List<String>> = dao.observeRecentSearches().distinctUntilChanged()
 
     fun signedIn(): Boolean = supabase.auth.currentUserOrNull() != null
 

@@ -1,5 +1,15 @@
 package my.ums.nunulo.ui
 
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import my.ums.nunulo.ui.components.LocalSetNameMode
+import my.ums.nunulo.ui.components.LocalNameMode
+import androidx.compose.runtime.CompositionLocalProvider
 import my.ums.nunulo.ui.sightings.SightingDetailViewModel
 import my.ums.nunulo.ui.sightings.SightingDetailScreen
 import android.Manifest
@@ -152,6 +162,8 @@ fun NunuLoNavHost() {
         )
     }
 
+    val nameMode by container.nameModeStore.mode.collectAsStateWithLifecycle()
+
     BadgeRefreshEffects(appVm)
     PushPermissionEffect(appVm)
 
@@ -166,6 +178,10 @@ fun NunuLoNavHost() {
     val tabs = tabSpecsFor(session.profile?.role.takeIf { session.signedIn })
     val showTabs = tabs.any { it.route == currentRoute }
 
+    CompositionLocalProvider(
+        LocalNameMode provides nameMode,
+        LocalSetNameMode provides container.nameModeStore::set,
+    ) {
     Scaffold(
         containerColor = NunuColors.Page,
         bottomBar = {
@@ -175,6 +191,7 @@ fun NunuLoNavHost() {
         },
     ) { padding ->
         NunuLoGraph(nav, container, appVm, Modifier.padding(padding))
+    }
     }
 }
 
@@ -264,17 +281,32 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
     val syncing by appVm.syncing.collectAsStateWithLifecycle()
     val syncError by appVm.syncError.collectAsStateWithLifecycle()
     val sightingSummary by appVm.sightingSummary.collectAsStateWithLifecycle()
+    val ownWaiting by appVm.ownWaiting.collectAsStateWithLifecycle()
     val namesWaiting by appVm.namesWaiting.collectAsStateWithLifecycle()
     val claimsWaiting by appVm.claimsWaiting.collectAsStateWithLifecycle()
     val plantsAwaitingReview by appVm.plantsAwaitingReview.collectAsStateWithLifecycle()
     val pendingApplications by appVm.pendingApplications.collectAsStateWithLifecycle()
     val credits by appVm.credits.collectAsStateWithLifecycle()
 
+    val slidePx = with(LocalDensity.current) { Motion.SLIDE_DP.dp.roundToPx() }
     NavHost(
         navController = nav,
         // The safety notice is shown only until it has been accepted once on this device.
         startDestination = if (container.consentStore.hasAccepted) Routes.HOME else Routes.CONSENT,
         modifier = modifier,
+        // Screens fade in with a short rise; going back reverses it, faster. Tabs only crossfade (see Motion.kt).
+        enterTransition = {
+            if (isTabSwitch(initialState.destination.route, targetState.destination.route)) fadeIn(tween(Motion.TAB))
+            else fadeIn(tween(Motion.SCREEN_IN, easing = Motion.EnterEasing)) +
+                slideInVertically(tween(Motion.SCREEN_IN, easing = Motion.EnterEasing)) { slidePx }
+        },
+        exitTransition = { fadeOut(tween(Motion.TAB)) },
+        popEnterTransition = { fadeIn(tween(Motion.TAB)) },
+        popExitTransition = {
+            if (isTabSwitch(initialState.destination.route, targetState.destination.route)) fadeOut(tween(Motion.TAB))
+            else fadeOut(tween(Motion.SCREEN_OUT, easing = Motion.ExitEasing)) +
+                slideOutVertically(tween(Motion.SCREEN_OUT, easing = Motion.ExitEasing)) { slidePx }
+        },
     ) {
         composable(Routes.CONSENT) {
             ConsentScreen(onAccept = {
@@ -287,13 +319,15 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             SignInScreen(vm, onSignedIn = { nav.popBackStack() }, onBack = { nav.popBackStack() })
         }
         composable(Routes.HOME) {
+            // Coming back from notifications or a review: the numbers may have just changed.
+            LaunchedEffect(Unit) { appVm.refreshBadges() }
             // Scan is a tab for citizens and guests, and an ordinary screen for experts and admins.
             val scanIsTab = session.profile?.role.let { !session.signedIn || (it != "expert" && it != "admin") }
             HomeScreen(
                 HomeData(
                     session = session, plantCount = plantCount, syncError = syncError, unread = unread,
                     summary = sightingSummary, waiting = waiting,
-                    namesWaiting = namesWaiting, claimsWaiting = claimsWaiting,
+                    namesWaiting = namesWaiting, claimsWaiting = claimsWaiting, ownWaiting = ownWaiting,
                     plantsAwaitingReview = plantsAwaitingReview,
                     pendingApplications = pendingApplications, credits = credits,
                 ),
@@ -365,9 +399,20 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
                 })
             }
         }
-        composable(Routes.MY_SIGHTINGS) {
+        composable(Routes.MY_SIGHTINGS) { entry ->
             val vm: MySightingsViewModel = viewModel { MySightingsViewModel(container.sightingRepository) }
-            MySightingsScreen(vm, onBack = { nav.popBackStack() }, onOpenSighting = { nav.navigate(Routes.sighting(it)) })
+            // Set by "Sighting details" after a withdrawal, so this screen can say what happened.
+            val withdrawn by entry.savedStateHandle.getStateFlow(WITHDRAWN_KEY, false).collectAsStateWithLifecycle()
+            LaunchedEffect(withdrawn) {
+                if (withdrawn) {
+                    vm.notice("Sighting withdrawn. Its 10 points were removed.")
+                    entry.savedStateHandle[WITHDRAWN_KEY] = false
+                }
+            }
+            MySightingsScreen(vm, onBack = { nav.popBackStack() }, onOpenSighting = {
+                vm.notice(null)
+                nav.navigate(Routes.sighting(it))
+            })
         }
         composable(Routes.SIGHTING, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments?.getLong("id") ?: 0L
@@ -375,6 +420,10 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             SightingDetailScreen(
                 vm, onBack = { nav.popBackStack() },
                 onOpenPlant = { nav.navigate(Routes.plant(it)) },
+                onWithdrawn = {
+                    nav.previousBackStackEntry?.savedStateHandle?.set(WITHDRAWN_KEY, true)
+                    nav.popBackStack()
+                },
             )
         }
         composable(Routes.NOTIFICATIONS) {
@@ -388,6 +437,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
             ExpertQueueScreen(
                 vm, canReview = session.profile?.role == "expert", onBack = { nav.popBackStack() },
                 onOpenSighting = { nav.navigate(Routes.expertReview(it)) },
+                onMySightings = { nav.navigate(Routes.MY_SIGHTINGS) },
             )
         }
         composable(Routes.EXPERT_REVIEW, arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
@@ -510,3 +560,6 @@ private fun ComingSoon(title: String, message: String) {
         Text(message, color = NunuColors.TextSecondary)
     }
 }
+
+/** Saved-state key "Sighting details" sets on "My sightings" after a successful withdrawal. */
+private const val WITHDRAWN_KEY = "sighting_withdrawn"

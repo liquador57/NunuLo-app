@@ -1,5 +1,20 @@
 package my.ums.nunulo.ui.identify
 
+import my.ums.nunulo.ui.theme.NunuShapes
+import my.ums.nunulo.ui.theme.Motion
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Animatable
+import my.ums.nunulo.ui.components.shown
+import my.ums.nunulo.ui.components.PlantNameText
 import my.ums.nunulo.ui.theme.NunuType
 import my.ums.nunulo.ui.theme.NunuSpace
 import my.ums.nunulo.ui.theme.MIN_TOUCH
@@ -258,9 +273,27 @@ private fun WorkingContent(message: String) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth().padding(top = 60.dp),
     ) {
-        CircularProgressIndicator()
+        PulsingLeaf()
         Text(message, color = NunuColors.TextSecondary)
     }
+}
+
+/**
+ * The only movement that runs without a tap: one leaf gently fading in and out while the photo is being
+ * identified. It exists only in the Working state, so it stops the moment a result (or an error) arrives.
+ */
+@Composable
+private fun PulsingLeaf() {
+    val pulse = rememberInfiniteTransition(label = "identifying")
+    val alpha by pulse.animateFloat(
+        initialValue = 0.45f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = Motion.StandardEasing), RepeatMode.Reverse),
+        label = "leaf",
+    )
+    Icon(
+        Icons.Filled.Eco, contentDescription = "Identifying",
+        tint = NunuColors.Primary, modifier = Modifier.size(56.dp).graphicsLayer { this.alpha = alpha },
+    )
 }
 
 @Composable
@@ -324,7 +357,10 @@ private fun ResultContent(ui: IdentifyResultUi, vm: IdentifyViewModel) {
     }
     PhotoPreview(ui.photo)
     LocationLine(ui.fix, ui.source)
-    Text("Possible matches", style = NunuType.heading)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("POSSIBLE MATCHES", style = NunuType.label, color = NunuColors.TextSecondary, modifier = Modifier.weight(1f))
+        ui.outcome.remaining?.let { Text("$it identifications left today", style = NunuType.small, color = NunuColors.TextSecondary) }
+    }
 
     // The warning depends on the AI's best guess, not on whichever candidate the user has picked.
     val top = ui.outcome.candidates.first()
@@ -374,7 +410,8 @@ private fun LocationLine(fix: LocationFix?, source: PhotoSource) {
 @Composable
 private fun BestMatchCard(candidate: Candidate, match: PlantEntity?) {
     SectionCard {
-        Text(match?.localName ?: candidate.scientificName, style = NunuType.heading)
+        if (match != null) PlantNameText(match.shown(), NunuType.title, color = NunuColors.Deep)
+        else Text(candidate.scientificName, style = NunuType.title, color = NunuColors.Deep, fontStyle = FontStyle.Italic)
         if (match != null) {
             Text(candidate.scientificName, style = NunuType.body, fontStyle = FontStyle.Italic, color = NunuColors.TextSecondary)
         }
@@ -382,12 +419,27 @@ private fun BestMatchCard(candidate: Candidate, match: PlantEntity?) {
             "${confidenceWords(candidate.probability)} · ${(candidate.probability * 100).roundToInt()}% match",
             style = NunuType.bodyStrong,
         )
+        // The bar fills from empty the moment the result arrives; then the library verdict fades in. The verdict
+        // keeps its space from the start (only its opacity changes), so nothing on screen jumps.
+        val fill = remember(candidate) { Animatable(0f) }
+        var verdictShown by remember(candidate) { mutableStateOf(false) }
+        LaunchedEffect(candidate) {
+            fill.animateTo(candidate.probability.toFloat().coerceIn(0f, 1f), tween(Motion.BAR, easing = Motion.EnterEasing))
+            verdictShown = true
+        }
+        val verdictAlpha by animateFloatAsState(if (verdictShown) 1f else 0f, tween(Motion.CHIP), label = "verdict")
+        LinearProgressIndicator(
+            progress = { fill.value },
+            color = NunuColors.Success, trackColor = NunuColors.Border, drawStopIndicator = {},
+            modifier = Modifier.fillMaxWidth().height(8.dp).clip(NunuShapes.pill),
+        )
         if (match != null) {
             Callout(
                 Icons.Filled.CheckCircle, "In the Sabah library",
                 "Its profile has the documented uses, safety notes and sources." +
                     if (match.isSample) " (Sample entry.)" else "",
                 NunuColors.SuccessSoft, NunuColors.Success,
+                modifier = Modifier.graphicsLayer { alpha = verdictAlpha },
             )
         } else {
             Callout(
@@ -395,6 +447,7 @@ private fun BestMatchCard(candidate: Candidate, match: PlantEntity?) {
                 "${candidate.scientificName} is not in NunuLo's Sabah library, so no traditional use is shown. " +
                     "Do not eat or use this plant.",
                 NunuColors.DangerSoft, NunuColors.Danger,
+                modifier = Modifier.graphicsLayer { alpha = verdictAlpha },
             )
         }
     }

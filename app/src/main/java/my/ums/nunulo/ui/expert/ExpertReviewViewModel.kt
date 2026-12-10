@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import my.ums.nunulo.data.local.PlantEntity
 import my.ums.nunulo.data.remote.ReviewContext
@@ -13,6 +14,7 @@ import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.ReviewDecision
 import my.ums.nunulo.data.repository.ReviewRepository
 import my.ums.nunulo.data.repository.SightingRepository
+import my.ums.nunulo.ui.admin.dbMessage
 
 // ViewModel for the expert's "Review sighting" screen. It loads the sighting, both photos and the published
 // records near it, and sends the expert's decision to the server function `review_sighting`. The app never
@@ -44,6 +46,11 @@ class ExpertReviewViewModel(
     var context by mutableStateOf<ReviewContext?>(null)
         private set
 
+    /** True when the published records could not be loaded, which is not the same as there being none. */
+    var contextFailed by mutableStateOf(false)
+        private set
+    private var contextJob: Job? = null
+
     /** All library plants, sorted by local name, for the species dropdown. */
     var plants by mutableStateOf<List<PlantEntity>>(emptyList())
         private set
@@ -60,8 +67,7 @@ class ExpertReviewViewModel(
     val flags: List<ReviewFlag>
         get() {
             val s = sighting ?: return emptyList()
-            val c = context ?: return emptyList()
-            return reviewFlags(s, c.nearestDistanceM, c.recordCount)
+            return reviewFlags(s, context?.nearestDistanceM, context?.recordCount)
         }
 
     init {
@@ -70,10 +76,10 @@ class ExpertReviewViewModel(
             reviews.sighting(sightingId)
                 .onSuccess { s ->
                     sighting = s
-                    selectedPlantId = s.plantId // start from the library plant matched when the sighting was logged (if any)
+                    // Start from the library plant matched when the sighting was logged (if any).
+                    s.plantId?.let { selectPlant(it) }
                     photoUrl = sightings.photoUrl(s.imagePath)
                     contextPhotoUrl = s.contextImagePath?.let { sightings.photoUrl(it) }
-                    loadContext()
                 }
                 .onFailure { error = "Could not load this sighting. Check your connection." }
         }
@@ -82,14 +88,16 @@ class ExpertReviewViewModel(
     /** The expert picked another species: the published records to compare against change with it. */
     fun selectPlant(plantId: Long) {
         selectedPlantId = plantId
-        viewModelScope.launch { loadContext() }
-    }
-
-    private suspend fun loadContext() {
-        reviews.reviewContext(sightingId, selectedPlantId)
-            .onSuccess { context = it }
-            // Without the records the expert can still decide; the flags list just stays empty.
-            .onFailure { context = ReviewContext() }
+        error = null // "choose the species first" no longer applies
+        context = null // the old species' records must not stand beside the new name
+        contextFailed = false
+        contextJob?.cancel() // a slow answer for the previous species must not replace this one
+        contextJob = viewModelScope.launch {
+            reviews.reviewContext(sightingId, plantId)
+                .onSuccess { context = it }
+                // Without the records the expert can still decide, but the screen says they are missing.
+                .onFailure { contextFailed = true }
+        }
     }
 
     /**
@@ -121,8 +129,8 @@ class ExpertReviewViewModel(
         viewModelScope.launch {
             reviews.reviewSighting(sightingId, decision, selectedPlantId, reason, isWild)
                 .onSuccess { onDone() }
-                // Server errors are shown by their first line only (e.g. "Sighting is not pending").
-                .onFailure { error = it.message?.substringBefore('\n') ?: "Could not save the review." }
+                // A refusal by the server is shown as it is (e.g. "Sighting is not pending").
+                .onFailure { error = dbMessage(it, "Could not save the review. Check your connection and try again.") }
             busy = false
         }
     }
