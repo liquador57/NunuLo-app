@@ -49,7 +49,7 @@ class LogSightingViewModel(
     /** True once the user has added anything, so leaving the flow asks first. */
     val hasEntries: Boolean
         get() = form.contextPhoto != null || form.habitat != null || form.district.isNotBlank() ||
-            form.sourcePerson.isNotBlank() || form.claim.isNotBlank()
+            form.shareUse || form.sourcePerson.isNotBlank() || form.claim.isNotBlank()
 
     fun setContextPhoto(photo: File) { form = form.copy(contextPhoto = photo) }
     fun setHabitat(value: String) { form = form.copy(habitat = value) }
@@ -59,6 +59,8 @@ class LogSightingViewModel(
     fun setSourcePerson(value: String) { form = form.copy(sourcePerson = value.take(FieldLimits.SOURCE_PERSON)) }
     fun setConsent(value: Boolean) { form = form.copy(consent = value) }
     fun setClaim(value: String) { form = form.copy(claim = value.take(FieldLimits.CLAIM)) }
+    fun setShareUse(value: Boolean) { form = form.copy(shareUse = value) }
+    fun setUseSource(value: UseSource) { form = form.copy(useSource = value) }
 
     /** Moves to the next step, if the current one is complete. */
     fun next() {
@@ -93,8 +95,10 @@ class LogSightingViewModel(
                     habitat = form.habitat,
                     blurLocation = form.blur,
                     localName = localNameToSuggest(form.localName, draft.plant?.localName),
-                    district = form.district, sourcePerson = form.sourcePerson, consentGiven = form.consent,
-                    claimText = form.claim,
+                    district = form.district,
+                    sourcePerson = sourcePersonToSend(form),
+                    consentGiven = form.consent && sourcePersonToSend(form).isNotEmpty(),
+                    claimText = claimToSend(form),
                 )
             }.onSuccess { onDone() }
                 .onFailure { error = "Could not save the sighting on this phone." }

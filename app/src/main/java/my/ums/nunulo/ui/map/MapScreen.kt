@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Info
+import my.ums.nunulo.ui.components.Callout
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -99,9 +101,10 @@ private const val GBIF_RECORD_URL = "https://www.gbif.org/occurrence/"
 private val MAP_HELP = listOf(
     "Blue squares are published records: herbarium specimens collected in Sabah, taken from GBIF.",
     "Green pins are sightings from app users that an expert confirmed as growing wild.",
-    "Herbs planted in a garden or a pot are not shown. A planted herb does not tell you where the plant grows naturally.",
+    "Herbs planted in a garden or a pot are never green pins. A planted herb does not tell you where the plant grows naturally.",
     "A green dot in a shaded circle is also a confirmed wild sighting, but the contributor hid the exact spot: the plant is somewhere in that area. Rare species are never shown.",
-    "A photo chosen from the gallery has no location, so it can never become a pin.",
+    "A photo chosen from the gallery has no location, so it can never become a green pin.",
+    "Orange pins are reported locations: the person who took the photo said where it was, but no GPS measured it. An expert confirmed the plant, not the exact spot. They can be switched off with the Reported locations button.",
 )
 
 /** Map tab. [onOpenPlant] opens the library profile of the selected item's plant. */
@@ -119,16 +122,18 @@ fun MapScreen(vm: MapViewModel, onOpenPlant: (Long) -> Unit) {
     val allSightings = remember(vm.sightings, vm.filterPlantId) { vm.filteredSightings }
     val shownRecords = remember(allRecords, vm.showRecords) { if (vm.showRecords) allRecords else emptyList() }
     val shownSightings = remember(allSightings, vm.showSightings) { if (vm.showSightings) allSightings else emptyList() }
+    val allReported = remember(vm.reported, vm.filterPlantId) { vm.filteredReported }
+    val shownReported = remember(allReported, vm.showReported) { if (vm.showReported) allReported else emptyList() }
 
     Box(Modifier.fillMaxSize().clipToBounds()) {
         OsmMap(
-            shownRecords, shownSightings,
+            shownRecords, shownSightings + shownReported,
             onSelect = { vm.selected = it },
             onTapEmpty = { vm.selected = null },
         )
-        MapControls(vm, allRecords.size, allSightings.size, Modifier.align(Alignment.TopCenter))
+        MapControls(vm, allRecords.size, allSightings.size, allReported.size, Modifier.align(Alignment.TopCenter))
         BottomCard(
-            vm, nothingForPlant = !vm.loading && allRecords.isEmpty() && allSightings.isEmpty(),
+            vm, nothingForPlant = !vm.loading && allRecords.isEmpty() && allSightings.isEmpty() && allReported.isEmpty(),
             onOpenPlant = onOpenPlant, modifier = Modifier.align(Alignment.BottomCenter).padding(NunuSpace.m),
         )
     }
@@ -136,7 +141,7 @@ fun MapScreen(vm: MapViewModel, onOpenPlant: (Long) -> Unit) {
 
 /** Floating over the top of the map: the plant filter and help, then the two layer switches, then the offline note. */
 @Composable
-private fun MapControls(vm: MapViewModel, recordCount: Int, sightingCount: Int, modifier: Modifier = Modifier) {
+private fun MapControls(vm: MapViewModel, recordCount: Int, sightingCount: Int, reportedCount: Int, modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(NunuSpace.s),
         modifier = modifier.fillMaxWidth().statusBarsPadding().padding(NunuSpace.m),
@@ -154,7 +159,14 @@ private fun MapControls(vm: MapViewModel, recordCount: Int, sightingCount: Int, 
             }
             LayerChip("Confirmed sightings ($sightingCount)", vm.showSightings, Modifier.weight(1f)) {
                 vm.showSightings = !vm.showSightings
-                if (vm.selected is MapSelection.Sighting) vm.selected = null
+                if ((vm.selected as? MapSelection.Sighting)?.sighting?.reported == false) vm.selected = null
+            }
+        }
+        // The reported layer only appears once there is something in it, so the usual map is unchanged.
+        if (reportedCount > 0) {
+            LayerChip("Reported locations ($reportedCount)", vm.showReported, Modifier.fillMaxWidth()) {
+                vm.showReported = !vm.showReported
+                if ((vm.selected as? MapSelection.Sighting)?.sighting?.reported == true) vm.selected = null
             }
         }
         if (vm.offline) {
@@ -275,9 +287,15 @@ private fun Legend() {
             Text("Wild sighting", style = NunuType.small)
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(14.dp).background(NunuColors.Primary, CircleShape))
-        Text("Wild sighting, approximate area", style = NunuType.small)
+    Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.l), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(14.dp).background(NunuColors.Primary, CircleShape))
+            Text("Approximate area", style = NunuType.small)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(NunuSpace.xs), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Place, contentDescription = null, tint = NunuColors.Warning, modifier = Modifier.size(18.dp))
+            Text("Reported location", style = NunuType.small)
+        }
     }
     Text("Map © OpenStreetMap contributors", style = NunuType.small, color = NunuColors.TextSecondary)
 }
@@ -326,6 +344,14 @@ private fun SightingDetails(
         listOfNotNull(sighting.locationName, "confirmed ${sighting.confirmedAt.take(10)}").joinToString(" · "),
         style = NunuType.body,
     )
+    if (sighting.reported) {
+        Callout(
+            Icons.Filled.Info, null,
+            "Location reported by the person who took the photo, not measured by GPS. The expert confirmed the plant, not the exact spot." +
+                if (sighting.isWild == false) " It is a planted herb." else "",
+            NunuColors.WarningSoft, NunuColors.Warning,
+        )
+    }
     sighting.confirmedBy?.let { Text("Confirmed by $it", style = NunuType.small, color = NunuColors.TextSecondary) }
     if (sighting.isBlurred) {
         Text("Approximate area only: the contributor hid the exact spot.", style = NunuType.small, color = NunuColors.TextSecondary)
@@ -394,12 +420,14 @@ private fun OsmMap(
         // Like the square, one green pin drawable is shared by every exact sighting marker.
         val pin = sightingPin(map)
         val disc = approximateDisc(map)
+        // Reported locations get their own orange pin, so they are never mistaken for GPS sightings.
+        val reportedPin = sightingPin(map, NunuColors.Warning)
         sightings.forEach { s ->
             if (s.isBlurred) {
                 map.overlays.add(blurredAreaOverlay(map, s, onSelect))
-                map.overlays.add(sightingMarker(map, s, disc, Marker.ANCHOR_CENTER, onSelect))
+                map.overlays.add(sightingMarker(map, s, if (s.reported) reportedPin else disc, Marker.ANCHOR_CENTER, onSelect))
             } else {
-                map.overlays.add(sightingMarker(map, s, pin, Marker.ANCHOR_BOTTOM, onSelect))
+                map.overlays.add(sightingMarker(map, s, if (s.reported) reportedPin else pin, Marker.ANCHOR_BOTTOM, onSelect))
             }
         }
         map.invalidate() // Redraw now that the overlays changed.
@@ -424,9 +452,9 @@ private fun blurredAreaOverlay(map: MapView, s: PublicSighting, onSelect: (MapSe
     }
 
 /** osmdroid's own pin, tinted to the app's green. `mutate` keeps the tint from leaking to osmdroid's default pin. */
-private fun sightingPin(map: MapView): Drawable? =
+private fun sightingPin(map: MapView, color: androidx.compose.ui.graphics.Color = NunuColors.Primary): Drawable? =
     ContextCompat.getDrawable(map.context, org.osmdroid.library.R.drawable.marker_default)?.mutate()?.apply {
-        setTint(NunuColors.Primary.toArgb())
+        setTint(color.toArgb())
     }
 
 /** A sighting's marker: the pin stands on the exact spot, the disc sits in the middle of the approximate area. The click listener returns true to say the tap was handled. */

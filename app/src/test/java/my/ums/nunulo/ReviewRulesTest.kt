@@ -44,6 +44,14 @@ class ReviewRulesTest {
         reviewFlags(row(photoSource = "gallery", locationSource = "none", contextImagePath = null, apiSpecies = null), null, 0).toSet(),
     )
 
+    // A place the photographer reported is labelled as such, and can never be confirmed as wild (so never mapped).
+    @Test fun reportedLocationIsFlaggedAsReported() = assertEquals(
+        listOf(ReviewFlag.REPORTED_LOCATION),
+        reviewFlags(row(locationSource = "reported"), null, 5).filter { it == ReviewFlag.REPORTED_LOCATION || it == ReviewFlag.NO_LOCATION },
+    )
+    @Test fun reportedLocationCannotBeWild() =
+        assertFalse(canConfirmWild(row(locationSource = "reported").copy(latitude = 5.9, longitude = 116.1)))
+
     // A sighting sent by the 1.2.0 app has no capture details at all.
     @Test fun legacySightingCannotBeWild() =
         assertFalse(canConfirmWild(row(photoSource = null, locationSource = null, contextImagePath = null)))

@@ -140,6 +140,13 @@ data class PublicSighting(
     @SerialName("confirmed_at") val confirmedAt: String,
     /** Who confirmed it, as shown to users (e.g. "Dr Jane Doe, UMS"). */
     @SerialName("confirmed_by") val confirmedBy: String? = null,
+    /** Only from `public_reported_sightings`: whether the expert judged it wild (true) or planted (false). */
+    @SerialName("is_wild") val isWild: Boolean? = null,
+    /**
+     * True for the "Reported" layer: the place was reported by the photographer, not measured by GPS.
+     * Not sent by the server; set by [my.ums.nunulo.data.repository.MapRepository.reportedSightings].
+     */
+    val reported: Boolean = false,
 )
 
 /** One confirmed sighting for the researcher CSV export, from the `export_confirmed_sightings` RPC. */

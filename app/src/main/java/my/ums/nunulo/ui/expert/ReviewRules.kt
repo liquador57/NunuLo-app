@@ -3,6 +3,7 @@ package my.ums.nunulo.ui.expert
 import my.ums.nunulo.data.remote.ReviewContext
 import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.data.repository.LOCATION_GPS_AT_CAPTURE
+import my.ums.nunulo.data.repository.LOCATION_REPORTED
 import kotlin.math.roundToInt
 
 // What an expert is warned about when reviewing a sighting, and when the "wild" confirmation is allowed.
@@ -22,6 +23,7 @@ enum class ReviewFlag(val short: String, val text: String) {
     NO_RECORDS("No published records", "No published record for this species"),
     GALLERY_PHOTO("Gallery photo", "Photo chosen from the gallery"),
     NO_LOCATION("No location", "No location"),
+    REPORTED_LOCATION("Reported location", "Location reported by the photographer, not measured by GPS"),
     NO_SURROUNDINGS_PHOTO("No surroundings photo", "No surroundings photo"),
     POOR_GPS("GPS worse than 100 m", "GPS accuracy worse than 100 m"),
     MOCK_LOCATION("Fake GPS", "A fake-GPS app was active"),
@@ -39,7 +41,8 @@ fun reviewFlags(s: SightingRow, nearestDistanceM: Double?, recordCount: Int?): L
     if (recordCount == 0) add(ReviewFlag.NO_RECORDS)
     else if (nearestDistanceM != null && nearestDistanceM > FAR_FROM_RECORDS_M) add(ReviewFlag.FAR_FROM_RECORDS)
     if (s.photoSource == "gallery") add(ReviewFlag.GALLERY_PHOTO)
-    if (s.locationSource != LOCATION_GPS_AT_CAPTURE) add(ReviewFlag.NO_LOCATION)
+    if (s.locationSource == LOCATION_REPORTED) add(ReviewFlag.REPORTED_LOCATION)
+    else if (s.locationSource != LOCATION_GPS_AT_CAPTURE) add(ReviewFlag.NO_LOCATION)
     if (s.contextImagePath == null) add(ReviewFlag.NO_SURROUNDINGS_PHOTO)
     if ((s.gpsAccuracyM ?: 0.0) > POOR_GPS_M) add(ReviewFlag.POOR_GPS)
     if (s.isMockLocation == true) add(ReviewFlag.MOCK_LOCATION)

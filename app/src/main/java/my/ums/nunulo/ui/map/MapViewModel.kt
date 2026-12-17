@@ -37,6 +37,9 @@ class MapViewModel(private val repo: MapRepository, private val library: Library
         private set
     var records by mutableStateOf<List<ReferenceLocalityEntity>>(emptyList())
         private set
+    /** Confirmed sightings with a place reported by the photographer (orange pins, their own layer). */
+    var reported by mutableStateOf<List<PublicSighting>>(emptyList())
+        private set
 
     /** Library plants by id, for the filter and for naming a published record. */
     private var plantsById by mutableStateOf<Map<Long, PlantEntity>>(emptyMap())
@@ -58,6 +61,7 @@ class MapViewModel(private val repo: MapRepository, private val library: Library
         private set
     var showRecords by mutableStateOf(true)
     var showSightings by mutableStateOf(true)
+    var showReported by mutableStateOf(true)
     var selected by mutableStateOf<MapSelection?>(null)
 
     /** True when the sightings could not be loaded. The published records still show, because they are on the phone. */
@@ -79,11 +83,12 @@ class MapViewModel(private val repo: MapRepository, private val library: Library
     /** Records and sightings of the filtered plant (or of every plant), whether or not their layer is switched on. */
     val filteredRecords get() = records.filter { filterPlantId == null || it.plantId == filterPlantId }
     val filteredSightings get() = sightings.filter { filterPlantId == null || it.plantId == filterPlantId }
+    val filteredReported get() = reported.filter { filterPlantId == null || it.plantId == filterPlantId }
 
     /** Plants that have something to show, for the filter menu: (plantId, shown name), A to Z. */
     private val plantsState = derivedStateOf {
         val names = plantNames
-        (records.map { it.plantId } + sightings.map { it.plantId }).distinct()
+        (records.map { it.plantId } + sightings.map { it.plantId } + reported.map { it.plantId }).distinct()
             .mapNotNull { id -> names[id]?.let { id to it } }
             .sortedBy { it.second.lowercase() }
     }
@@ -102,6 +107,8 @@ class MapViewModel(private val repo: MapRepository, private val library: Library
             repo.confirmedSightings()
                 .onSuccess { sightings = it; offline = false }
                 .onFailure { offline = true }
+            // A failure here keeps the previous list; the offline note above already covers the sightings layer.
+            repo.reportedSightings().onSuccess { reported = it }
             loading = false
         }
     }

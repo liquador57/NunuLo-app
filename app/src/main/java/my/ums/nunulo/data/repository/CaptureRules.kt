@@ -16,6 +16,11 @@ enum class PhotoSource(val value: String) {
 const val LOCATION_GPS_AT_CAPTURE = "gps_at_capture"
 /** No usable location: the sighting can be sent and named, but can never appear on the map. */
 const val LOCATION_NONE = "none"
+/**
+ * The photographer said where it was, but no device measured it (a photo sent to the researcher from another
+ * phone and logged for them). Set only by an admin; never mapped, because "confirm · wild" needs GPS.
+ */
+const val LOCATION_REPORTED = "reported"
 
 /**
  * Where a sighting's location comes from. Only a camera photo with a GPS fix counts. A gallery photo never has a

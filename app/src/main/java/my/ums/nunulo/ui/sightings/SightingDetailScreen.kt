@@ -32,6 +32,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.data.repository.LOCATION_GPS_AT_CAPTURE
+import my.ums.nunulo.data.repository.LOCATION_REPORTED
 import my.ums.nunulo.data.repository.MySighting
 import my.ums.nunulo.data.repository.SightingKnowledge
 import my.ums.nunulo.data.repository.SightingRepository
@@ -235,6 +236,10 @@ private fun photoLine(row: SightingRow): String {
 }
 
 private fun locationLine(row: SightingRow): String = when {
+    row.locationSource == LOCATION_REPORTED ->
+        "Reported by the person who took the photo, not measured by GPS" +
+            (row.locationName?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: "") +
+            ". Once an expert confirms the plant, it shows on the map as an orange reported-location pin."
     row.locationSource != LOCATION_GPS_AT_CAPTURE || row.latitude == null ->
         "No location. Without one a sighting cannot be put on the map."
     else -> listOfNotNull(

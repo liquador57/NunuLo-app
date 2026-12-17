@@ -32,11 +32,28 @@ data class LogForm(
     val blur: Boolean,
     val localName: String,
     val district: String,
-    /** The knowledge holder who shared a name or use; naming them needs their consent. */
+    /** The user tapped "I want to share a traditional use of this plant"; until then the use fields stay hidden. */
+    val shareUse: Boolean = false,
+    /** Where the user learned the use: [UseSource.SELF], [UseSource.OTHER], or null until they choose. */
+    val useSource: UseSource? = null,
+    /** The knowledge holder who shared the use (only when [useSource] is OTHER); naming them needs their consent. */
     val sourcePerson: String,
     val consent: Boolean,
     val claim: String,
 )
+
+/** Where the traditional use being shared comes from. */
+enum class UseSource(val label: String) {
+    SELF("From my own knowledge"),
+    OTHER("Someone else shared it with me"),
+}
+
+/** The use text to send: nothing unless the user chose to share one. */
+fun claimToSend(form: LogForm): String = if (form.shareUse) form.claim.trim() else ""
+
+/** The knowledge holder to send: only when the use came from someone else. */
+fun sourcePersonToSend(form: LogForm): String =
+    if (form.shareUse && form.useSource == UseSource.OTHER) form.sourcePerson.trim() else ""
 
 /**
  * Why the user cannot continue from [step], as a message to show, or null when they can.
@@ -46,8 +63,14 @@ fun blockReason(step: LogStep, form: LogForm): String? = when (step) {
     LogStep.PHOTOS -> if (form.contextPhoto == null) "Add a photo of the surroundings." else null
     LogStep.WHERE -> if (form.habitat == null) "Choose where it is growing." else null
     // Indigenous knowledge belongs to its community: a person is never named without having agreed to it.
-    LogStep.KNOWLEDGE ->
-        if (form.sourcePerson.isNotBlank() && !form.consent) "Tick the box to confirm they agreed to be named." else null
+    LogStep.KNOWLEDGE -> when {
+        !form.shareUse -> null
+        form.claim.isBlank() -> "Describe the traditional use, or tap \"Don't share a use\"."
+        form.useSource == null -> "Choose where you learned this use."
+        form.useSource == UseSource.OTHER && form.sourcePerson.isBlank() -> "Enter the name of the person who shared it."
+        form.useSource == UseSource.OTHER && !form.consent -> "Tick the box to confirm they agreed to be named."
+        else -> null
+    }
     LogStep.SEND -> listOf(LogStep.PHOTOS, LogStep.WHERE, LogStep.KNOWLEDGE).firstNotNullOfOrNull { blockReason(it, form) }
 }
 

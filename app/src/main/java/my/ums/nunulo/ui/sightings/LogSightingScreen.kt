@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.RadioButton
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -272,32 +274,62 @@ private fun KnowledgeStep(vm: LogSightingViewModel) {
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
     }
-    SectionCard {
-        Text("Knowledge holder who shared it", style = NunuType.bodyStrong)
-        OutlinedTextField(
-            vm.form.sourcePerson, vm::setSourcePerson,
-            placeholder = { Text("Name of the person") },
-            singleLine = true, modifier = Modifier.fillMaxWidth(),
+    // The traditional-use fields stay hidden until the user says they want to share one, so a sighting with
+    // nothing to add is not slowed down, and nobody is asked about a knowledge holder they do not have.
+    if (!vm.form.shareUse) {
+        SecondaryButton(
+            "I want to share a traditional use of this plant",
+            onClick = { vm.setShareUse(true) },
+            modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(NunuSpace.m),
-            modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH)
-                .toggleable(value = vm.form.consent, role = Role.Checkbox, onValueChange = vm::setConsent),
-        ) {
-            Checkbox(vm.form.consent, onCheckedChange = null)
-            Text("They agreed to be named and credited", style = NunuType.body)
+        return
+    }
+    SectionCard {
+        Text("Traditional use of this plant", style = NunuType.bodyStrong)
+        OutlinedTextField(
+            vm.form.claim, vm::setClaim,
+            label = { Text("How is this plant used?") },
+            placeholder = { Text("e.g. leaves boiled and the water drunk for fever") },
+            minLines = 2, modifier = Modifier.fillMaxWidth(),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
+            Pill("Unverified claim", NunuColors.WarningSoft, NunuColors.Warning)
+            Text("Never shown as advice. An expert only labels it.", style = NunuType.small, color = NunuColors.TextSecondary)
+        }
+        Text("Where did you learn this?", style = NunuType.bodyStrong)
+        UseSource.entries.forEach { source ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NunuSpace.m),
+                modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH)
+                    .selectable(selected = vm.form.useSource == source, role = Role.RadioButton, onClick = { vm.setUseSource(source) }),
+            ) {
+                RadioButton(selected = vm.form.useSource == source, onClick = null)
+                Text(source.label, style = NunuType.body)
+            }
         }
     }
-    OutlinedTextField(
-        vm.form.claim, vm::setClaim,
-        label = { Text("A traditional use you have heard") },
-        minLines = 2, modifier = Modifier.fillMaxWidth(),
-    )
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NunuSpace.s)) {
-        Pill("Unverified claim", NunuColors.WarningSoft, NunuColors.Warning)
-        Text("Never shown as advice. An expert only labels it.", style = NunuType.small, color = NunuColors.TextSecondary)
+    // Only a use that came from someone else needs the person who shared it, and their consent to be named.
+    if (vm.form.useSource == UseSource.OTHER) {
+        SectionCard {
+            Text("Knowledge holder who shared it", style = NunuType.bodyStrong)
+            OutlinedTextField(
+                vm.form.sourcePerson, vm::setSourcePerson,
+                placeholder = { Text("Name of the person") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(NunuSpace.m),
+                modifier = Modifier.fillMaxWidth().heightIn(min = MIN_TOUCH)
+                    .toggleable(value = vm.form.consent, role = Role.Checkbox, onValueChange = vm::setConsent),
+            ) {
+                Checkbox(vm.form.consent, onCheckedChange = null)
+                Text("They agreed to be named and credited", style = NunuType.body)
+            }
+        }
     }
+    SecondaryButton("Don't share a use", onClick = { vm.setShareUse(false) }, modifier = Modifier.fillMaxWidth())
 }
 
 /** Step 4: everything about to be sent, each answer with a shortcut back to the step where it was given. */
@@ -330,11 +362,13 @@ private fun SendStep(vm: LogSightingViewModel, onView: (Int) -> Unit) {
         if (draft.plant != null) {
             SummaryRow("Local name", vm.form.localName.ifBlank { "Not given" }, onEdit = { vm.goTo(LogStep.KNOWLEDGE) })
         }
-        if (vm.form.sourcePerson.isNotBlank()) {
-            SummaryRow("Knowledge holder", vm.form.sourcePerson, onEdit = { vm.goTo(LogStep.KNOWLEDGE) })
-        }
-        if (vm.form.claim.isNotBlank()) {
-            SummaryRow("Heard use", vm.form.claim, onEdit = { vm.goTo(LogStep.KNOWLEDGE) })
+        if (claimToSend(vm.form).isNotEmpty()) {
+            SummaryRow("Traditional use", claimToSend(vm.form), onEdit = { vm.goTo(LogStep.KNOWLEDGE) })
+            SummaryRow(
+                "Learned from",
+                sourcePersonToSend(vm.form).ifEmpty { UseSource.SELF.label },
+                onEdit = { vm.goTo(LogStep.KNOWLEDGE) },
+            )
         }
     }
     if (vm.canBeMapped) {

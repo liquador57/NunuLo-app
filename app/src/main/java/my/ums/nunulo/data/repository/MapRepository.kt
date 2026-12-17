@@ -19,4 +19,14 @@ class MapRepository(private val supabase: SupabaseClient) {
         supabase.postgrest.rpc("public_sightings", buildJsonObject { put("p_plant_id", plantId) })
             .decodeList<PublicSighting>()
     }
+
+    /**
+     * Confirmed sightings whose place was reported by the photographer instead of measured by GPS. They are kept in
+     * their own layer and marked [PublicSighting.reported], so they are never drawn as GPS sightings.
+     */
+    suspend fun reportedSightings(plantId: Long? = null): Result<List<PublicSighting>> = runCatching {
+        supabase.postgrest.rpc("public_reported_sightings", buildJsonObject { put("p_plant_id", plantId) })
+            .decodeList<PublicSighting>()
+            .map { it.copy(reported = true) }
+    }
 }
