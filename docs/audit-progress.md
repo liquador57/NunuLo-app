@@ -18,3 +18,10 @@ Freeze commit: 639098d "Raise daily sighting limit from 10 to 30"
 Settled: test citizen account created (delete before the viva); keep-alive runs through GitHub Actions.
 
 Still open: see a scheduled keep-alive run succeed (first due 19 Dec 2026).
+
+## Expert session (checked 2026-12-18)
+
+- Invitations emailed 17 Dec from the student Gmail to Dr Andy, Dr Liew, Dr Walter and Dr Mandy. No reply seen there as of 18 Dec.
+- Invitation to Dr Mandy resent from UMS Outlook on 18 Dec (poster attached, no consent form).
+- Follow-up with consent form drafted: FYP/Consent/Expert-follow-up-email.md. Not sent.
+- Still open: send follow-up, book the session, signed consent, reviews, library sign-off, expert UAT, turnaround.
