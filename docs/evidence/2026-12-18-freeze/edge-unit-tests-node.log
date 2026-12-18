@@ -1,0 +1,25 @@
+✔ binaryFalseIsNotPlant (1.0732ms)
+✔ lowProbabilityWithoutBinaryIsNotPlant (0.152ms)
+✔ plantProbabilityAtThresholdPasses (0.0961ms)
+✔ binaryTrueWinsOverProbability (0.1051ms)
+✔ missingIsPlantUsesConfidenceOnly (0.1188ms)
+✔ microphonePhotosAreGated (0.1154ms)
+✔ confidenceAtFloorPasses (0.0806ms)
+✔ justUnderFloorIsUnsure (0.1036ms)
+✔ noSuggestionsIsUnsure (0.2061ms)
+✔ notPlantIsCheckedBeforeConfidence (0.1825ms)
+✔ searchUrlHasEveryFilter (1.2961ms)
+✔ rowKeepsWhatGbifSent (0.2102ms)
+✔ rowWithoutCoordinatesIsDropped (0.092ms)
+✔ rowWithoutKeyIsDropped (0.0953ms)
+✔ missingOptionalFieldsBecomeNull (0.0901ms)
+✔ longLocalityIsCutTo300 (0.0837ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 129.2667
+EXIT 0
