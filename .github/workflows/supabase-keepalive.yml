@@ -1,0 +1,22 @@
+# Keeps the NunuLo Supabase project from pausing (free tier pauses after inactivity).
+# Sends one harmless read every three days. It changes no data.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "0 3 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read one library row
+        env:
+          KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://zxqdmlgxrdqzgdhcjcsx.supabase.co/rest/v1/verified_plants?select=id&limit=1" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          echo "HTTP $code"
+          test "$code" = "200"
