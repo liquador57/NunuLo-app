@@ -12,7 +12,7 @@ Inserting one sighting at a time for one citizen, in a rolled-back block, stops 
 
 ## Penetration tests
 - pentest.sql: every attack returned its expected outcome. Notes: A10 and A12 returned null (no public data to check); C20 returned 19 (capped below 20).
-- pentest_v2_expert.sql: 17 of 17 as expected.
+- pentest_v2_expert.sql: 16 of 16 as expected (an earlier note here said 17; the file has 16 cases).
 - pentest_v2_map.sql: 14 of 16 as expected. M4 and M4b found no pending sighting without a surroundings photo, so they tested nothing. Re-run once such a sighting exists.
 
 ## Open
@@ -34,3 +34,6 @@ Both cases now create their own data: a setup step removes the surroundings phot
 - M4: BLOCKED, "This sighting cannot be confirmed as wild: it has no captured location or no surroundings photo". As expected.
 - M4b: CHANGED 1 (species-only confirmation allowed). As expected.
 With the earlier 14 cases, all 16 cases of pentest_v2_map.sql have matched expectations (M4 and M4b run on their own). Live data checked afterwards: unchanged.
+
+## Raw outputs
+The result rows of each run are in raw/*.json, copied from the tool log of the session that ran them. Security cases: 86 + 16 + 16 = 118. In pentest-v2-map.json, M4 and M4b are the old empty runs; their real results are in pentest-v2-map-m4-rerun.json. functional-run1 and run2 are the earlier runs with the test-file faults; functional-final is the clean one.

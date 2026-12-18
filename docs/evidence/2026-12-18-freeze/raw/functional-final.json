@@ -1,0 +1,705 @@
+{
+ "run_at_utc": "2026-12-18T11:08:20.204Z",
+ "rows": [
+  {
+   "step": "S00 remember starting points",
+   "who": "citizen",
+   "expected": "ok",
+   "actual": "ok",
+   "ok": true
+  },
+  {
+   "step": "S01 send a camera sighting",
+   "who": "citizen",
+   "expected": "pending/5.912345",
+   "actual": "pending/5.912345",
+   "ok": true
+  },
+  {
+   "step": "S02 +10 points",
+   "who": "citizen",
+   "expected": "10",
+   "actual": "10",
+   "ok": true
+  },
+  {
+   "step": "S03 first badge earned",
+   "who": "citizen",
+   "expected": "1",
+   "actual": "1",
+   "ok": true
+  },
+  {
+   "step": "S04 in the expert queue",
+   "who": "expert",
+   "expected": "1",
+   "actual": "1",
+   "ok": true
+  },
+  {
+   "step": "S05 expert is notified",
+   "who": "expert",
+   "expected": "1",
+   "actual": "1",
+   "ok": true
+  },
+  {
+   "step": "S06 admin sees it too",
+   "who": "admin",
+   "expected": "1",
+   "actual": "1",
+   "ok": true
+  },
+  {
+   "step": "S07 admin cannot review",
+   "who": "admin",
+   "expected": "ERROR Only a credentialed expert",
+   "actual": "ERROR Only a credentialed expert can review sightings",
+   "ok": true
+  },
+  {
+   "step": "S08 citizen cannot review",
+   "who": "citizen",
+   "expected": "ERROR Only a credentialed expert",
+   "actual": "ERROR Only a credentialed expert can review sightings",
+   "ok": true
+  },
+  {
+   "step": "S09 retake needs a reason",
+   "who": "expert",
+   "expected": "ERROR A reason is required",
+   "actual": "ERROR A reason is required",
+   "ok": true
+  },
+  {
+   "step": "S10 unknown decision refused",
+   "who": "expert",
+   "expected": "ERROR Invalid decision",
+   "actual": "ERROR Invalid decision",
+   "ok": true
+  },
+  {
+   "step": "S11 ask for a retake",
+   "who": "expert",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "S12 citizen sees retake + reason",
+   "who": "citizen",
+   "expected": "retake_requested/TEST blurry",
+   "actual": "retake_requested/TEST blurry",
+   "ok": true
+  },
+  {
+   "step": "S13 resubmit into another folder",
+   "who": "citizen",
+   "expected": "ERROR Photo must be uploaded to your own folder",
+   "actual": "ERROR Photo must be uploaded to your own folder",
+   "ok": true
+  },
+  {
+   "step": "S14 resubmit new photos",
+   "who": "citizen",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "S15 back in the queue",
+   "who": "expert",
+   "expected": "pending/TEST2.jpg",
+   "actual": "pending/TEST2.jpg",
+   "ok": true
+  },
+  {
+   "step": "S16 confirm must say wild or not",
+   "who": "expert",
+   "expected": "ERROR Say whether",
+   "actual": "ERROR Say whether the plant is growing wild or is cultivated",
+   "ok": true
+  },
+  {
+   "step": "S17 confirm as wild",
+   "who": "expert",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "S18 +50 points (60 in all)",
+   "who": "citizen",
+   "expected": "60",
+   "actual": "60",
+   "ok": true
+  },
+  {
+   "step": "S19 on the public map, blurred",
+   "who": "anon",
+   "expected": "5.9/116.1/true",
+   "actual": "5.9/116.1/true",
+   "ok": true
+  },
+  {
+   "step": "S20 place name hidden when blurred",
+   "who": "anon",
+   "expected": "hidden",
+   "actual": "hidden",
+   "ok": true
+  },
+  {
+   "step": "S21 cannot be reviewed twice",
+   "who": "expert",
+   "expected": "ERROR Sighting is not pending",
+   "actual": "ERROR Sighting is not pending",
+   "ok": true
+  },
+  {
+   "step": "S22 cannot withdraw a confirmed one",
+   "who": "citizen",
+   "expected": "ERROR Only your own pending",
+   "actual": "ERROR Only your own pending sightings can be withdrawn",
+   "ok": true
+  },
+  {
+   "step": "S23 on the leaderboard",
+   "who": "citizen",
+   "expected": "true/1",
+   "actual": "true/1",
+   "ok": true
+  },
+  {
+   "step": "S24 in the research export",
+   "who": "admin",
+   "expected": "5.9/true",
+   "actual": "5.9/true",
+   "ok": true
+  },
+  {
+   "step": "S25 counted in analytics",
+   "who": "admin",
+   "expected": "true",
+   "actual": "true",
+   "ok": true
+  },
+  {
+   "step": "S26 reject takes the points back: send",
+   "who": "citizen",
+   "expected": "pending",
+   "actual": "pending",
+   "ok": true
+  },
+  {
+   "step": "S27 gallery photo keeps no location",
+   "who": "citizen",
+   "expected": "none",
+   "actual": "none",
+   "ok": true
+  },
+  {
+   "step": "S28 cannot be wild without evidence",
+   "who": "expert",
+   "expected": "ERROR This sighting cannot be confirmed as wild",
+   "actual": "ERROR This sighting cannot be confirmed as wild: it has no captured location or no surroundings photo",
+   "ok": true
+  },
+  {
+   "step": "S29 reject",
+   "who": "expert",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "S30 points back to 60",
+   "who": "citizen",
+   "expected": "60",
+   "actual": "60",
+   "ok": true
+  },
+  {
+   "step": "S31 withdraw: send",
+   "who": "citizen",
+   "expected": "pending",
+   "actual": "pending",
+   "ok": true
+  },
+  {
+   "step": "S32 somebody else cannot withdraw it",
+   "who": "expert",
+   "expected": "ERROR Only your own pending",
+   "actual": "ERROR Only your own pending sightings can be withdrawn",
+   "ok": true
+  },
+  {
+   "step": "S33 withdraw own pending",
+   "who": "citizen",
+   "expected": "9113c169-4df5-4b4b-8d14-7590886e4fb8/TEST.jpg",
+   "actual": "9113c169-4df5-4b4b-8d14-7590886e4fb8/TEST.jpg",
+   "ok": true
+  },
+  {
+   "step": "S34 gone, points back to 60",
+   "who": "citizen",
+   "expected": "0/60",
+   "actual": "0/60",
+   "ok": true
+  },
+  {
+   "step": "S35 photo in another folder",
+   "who": "citizen",
+   "expected": "ERROR Photo must be uploaded",
+   "actual": "ERROR Photo must be uploaded to your own folder",
+   "ok": true
+  },
+  {
+   "step": "S36 31st sighting in a day is refused",
+   "who": "citizen",
+   "expected": "ERROR Daily sighting limit",
+   "actual": "ERROR Daily sighting limit reached (30 per day)",
+   "ok": true
+  },
+  {
+   "step": "O01 an expert sends their own",
+   "who": "expert",
+   "expected": "pending",
+   "actual": "pending",
+   "ok": true
+  },
+  {
+   "step": "O02 the queue query leaves it out",
+   "who": "expert",
+   "expected": "0",
+   "actual": "0",
+   "ok": true
+  },
+  {
+   "step": "O03 the admin sees it",
+   "who": "admin",
+   "expected": "1",
+   "actual": "1",
+   "ok": true
+  },
+  {
+   "step": "O04 the server refuses self-review",
+   "who": "expert",
+   "expected": "ERROR You cannot review your own",
+   "actual": "ERROR You cannot review your own sighting",
+   "ok": true
+  },
+  {
+   "step": "O05 own claim",
+   "who": "expert",
+   "expected": "unverified",
+   "actual": "unverified",
+   "ok": true
+  },
+  {
+   "step": "O06 cannot label own claim",
+   "who": "expert",
+   "expected": "ERROR Claim not found or own",
+   "actual": "ERROR Claim not found or own submission",
+   "ok": true
+  },
+  {
+   "step": "N01 empty local name",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"name_variants\" violates check constraint \"name_variants_local_len\"",
+   "ok": true
+  },
+  {
+   "step": "N02 81-character local name",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"name_variants\" violates check constraint \"name_variants_local_len\"",
+   "ok": true
+  },
+  {
+   "step": "N03 80-character local name",
+   "who": "citizen",
+   "expected": "pending",
+   "actual": "pending",
+   "ok": true
+  },
+  {
+   "step": "N04 not public while pending",
+   "who": "anon",
+   "expected": "0",
+   "actual": "0",
+   "ok": true
+  },
+  {
+   "step": "N05 admin cannot approve",
+   "who": "admin",
+   "expected": "ERROR Only a credentialed",
+   "actual": "ERROR Only a credentialed expert can review names",
+   "ok": true
+  },
+  {
+   "step": "N06 unknown status",
+   "who": "expert",
+   "expected": "ERROR Invalid status",
+   "actual": "ERROR Invalid status",
+   "ok": true
+  },
+  {
+   "step": "N07 expert approves",
+   "who": "expert",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "N08 public, person hidden (no consent)",
+   "who": "anon",
+   "expected": "hidden",
+   "actual": "hidden",
+   "ok": true
+  },
+  {
+   "step": "N09 1001-character claim",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"community_claims\" violates check constraint \"claims_text_len\"",
+   "ok": true
+  },
+  {
+   "step": "N10 claim",
+   "who": "citizen",
+   "expected": "unverified",
+   "actual": "unverified",
+   "ok": true
+  },
+  {
+   "step": "N11 expert labels it",
+   "who": "expert",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "N12 contributor sees the label",
+   "who": "citizen",
+   "expected": "needs_research",
+   "actual": "needs_research",
+   "ok": true
+  },
+  {
+   "step": "N13 citizen cannot delete it",
+   "who": "citizen",
+   "expected": "ERROR Only experts",
+   "actual": "ERROR Only experts can delete community submissions",
+   "ok": true
+  },
+  {
+   "step": "N14 expert deletes it",
+   "who": "expert",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "A01 blank name",
+   "who": "citizen",
+   "expected": "ERROR Full name",
+   "actual": "ERROR Full name, qualification and affiliation are required",
+   "ok": true
+  },
+  {
+   "step": "A02 31-character title",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"expert_profiles\" violates check constraint \"expert_profiles_len\"",
+   "ok": true
+  },
+  {
+   "step": "A03 501-character proof",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"expert_profiles\" violates check constraint \"expert_profiles_len\"",
+   "ok": true
+  },
+  {
+   "step": "A04 valid application",
+   "who": "citizen",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "A05 admin is notified",
+   "who": "admin",
+   "expected": "1",
+   "actual": "1",
+   "ok": true
+  },
+  {
+   "step": "A06 expert cannot decide",
+   "who": "expert",
+   "expected": "ERROR Only admins",
+   "actual": "ERROR Only admins can decide expert applications",
+   "ok": true
+  },
+  {
+   "step": "A07 decision needs a note",
+   "who": "admin",
+   "expected": "ERROR Say how",
+   "actual": "ERROR Say how the credentials were checked",
+   "ok": true
+  },
+  {
+   "step": "A08 501-character note",
+   "who": "admin",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"expert_profiles\" violates check constraint \"expert_profiles_len\"",
+   "ok": true
+  },
+  {
+   "step": "A09 approve",
+   "who": "admin",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "A10 now an expert and told so",
+   "who": "citizen",
+   "expected": "true/1",
+   "actual": "true/1",
+   "ok": true
+  },
+  {
+   "step": "A11 the new expert can review the other experts sighting",
+   "who": "citizen",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "A12 own role cannot be changed",
+   "who": "admin",
+   "expected": "ERROR You cannot change your own role",
+   "actual": "ERROR You cannot change your own role",
+   "ok": true
+  },
+  {
+   "step": "A13 back to citizen",
+   "who": "admin",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "A14 revoked at once",
+   "who": "citizen",
+   "expected": "false/revoked",
+   "actual": "false/revoked",
+   "ok": true
+  },
+  {
+   "step": "A15 cannot re-apply after revoke",
+   "who": "citizen",
+   "expected": "ERROR This application has already",
+   "actual": "ERROR This application has already been decided",
+   "ok": true
+  },
+  {
+   "step": "L01 citizen cannot add a plant",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row violates row-level security policy for table \"verified_plants\"",
+   "ok": true
+  },
+  {
+   "step": "L02 unknown category",
+   "who": "expert",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"verified_plants\" violates check constraint \"verified_plants_category_check\"",
+   "ok": true
+  },
+  {
+   "step": "L03 expert adds a plant",
+   "who": "expert",
+   "expected": "ok",
+   "actual": "ok",
+   "ok": true
+  },
+  {
+   "step": "L04 duplicate scientific name",
+   "who": "expert",
+   "expected": "ERROR duplicate key",
+   "actual": "ERROR duplicate key value violates unique constraint \"verified_plants_scientific_name_key\"",
+   "ok": true
+  },
+  {
+   "step": "L05 admin cannot sign off",
+   "who": "admin",
+   "expected": "ERROR Only a credentialed",
+   "actual": "ERROR Only a credentialed expert can sign off a library entry",
+   "ok": true
+  },
+  {
+   "step": "L06 expert signs off",
+   "who": "expert",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "L07 shown as a demo review",
+   "who": "anon",
+   "expected": "true",
+   "actual": "true",
+   "ok": true
+  },
+  {
+   "step": "L08 an edit clears the sign-off",
+   "who": "expert",
+   "expected": "cleared",
+   "actual": "cleared",
+   "ok": true
+  },
+  {
+   "step": "L09 expert cannot delete it",
+   "who": "expert",
+   "expected": "ERROR Only admins",
+   "actual": "ERROR Only admins can delete plants",
+   "ok": true
+  },
+  {
+   "step": "L10 a plant with sightings: send one",
+   "who": "citizen",
+   "expected": "pending",
+   "actual": "pending",
+   "ok": true
+  },
+  {
+   "step": "L11 a used plant cannot be deleted",
+   "who": "admin",
+   "expected": "ERROR This plant has sightings",
+   "actual": "ERROR This plant has sightings, claims or reviews; mark it as a sample or sensitive instead",
+   "ok": true
+  },
+  {
+   "step": "L12 the sighting is withdrawn",
+   "who": "citizen",
+   "expected": "9113c169-4df5-4b4b-8d14-7590886e4fb8/TEST.jpg",
+   "actual": "9113c169-4df5-4b4b-8d14-7590886e4fb8/TEST.jpg",
+   "ok": true
+  },
+  {
+   "step": "L13 admin deletes it",
+   "who": "admin",
+   "expected": "",
+   "actual": "",
+   "ok": true
+  },
+  {
+   "step": "W01 rename",
+   "who": "citizen",
+   "expected": "TEST name",
+   "actual": "TEST name",
+   "ok": true
+  },
+  {
+   "step": "W02 empty name",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"profiles\" violates check constraint \"profiles_display_name_len\"",
+   "ok": true
+  },
+  {
+   "step": "W03 61-character name",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"profiles\" violates check constraint \"profiles_display_name_len\"",
+   "ok": true
+  },
+  {
+   "step": "W04 bookmark with a note",
+   "who": "citizen",
+   "expected": "TEST note",
+   "actual": "TEST note",
+   "ok": true
+  },
+  {
+   "step": "W05 same bookmark again updates it",
+   "who": "citizen",
+   "expected": "TEST 2",
+   "actual": "TEST 2",
+   "ok": true
+  },
+  {
+   "step": "W06 1001-character note",
+   "who": "citizen",
+   "expected": "ERROR",
+   "actual": "ERROR new row for relation \"saved_items\" violates check constraint \"saved_items_note_length\"",
+   "ok": true
+  },
+  {
+   "step": "W07 private to its owner",
+   "who": "expert",
+   "expected": "0",
+   "actual": "0",
+   "ok": true
+  },
+  {
+   "step": "W08 blank search",
+   "who": "citizen",
+   "expected": "ERROR new row",
+   "actual": "ERROR new row for relation \"search_history\" violates check constraint \"search_history_query_length\"",
+   "ok": true
+  },
+  {
+   "step": "W09 guest has no progress",
+   "who": "anon",
+   "expected": "ERROR permission denied",
+   "actual": "ERROR permission denied for function my_progress",
+   "ok": true
+  },
+  {
+   "step": "Q01 guest cannot identify",
+   "who": "anon",
+   "expected": "ERROR",
+   "actual": "ERROR permission denied for function use_identify_quota",
+   "ok": true
+  },
+  {
+   "step": "Q02 21st identification",
+   "who": "citizen",
+   "expected": "ERROR Daily identification limit",
+   "actual": "ERROR Daily identification limit reached (20). Try again tomorrow.",
+   "ok": true
+  },
+  {
+   "step": "Q03 citizen sees no analytics",
+   "who": "citizen",
+   "expected": "ERROR Only admins",
+   "actual": "ERROR Only admins can view analytics",
+   "ok": true
+  },
+  {
+   "step": "Q04 citizen cannot export",
+   "who": "citizen",
+   "expected": "ERROR Only admins",
+   "actual": "ERROR Only admins can export data",
+   "ok": true
+  },
+  {
+   "step": "M01 mark notifications read",
+   "who": "citizen",
+   "expected": "true",
+   "actual": "true",
+   "ok": true
+  },
+  {
+   "step": "M02 clear notifications",
+   "who": "citizen",
+   "expected": "cleared",
+   "actual": "cleared",
+   "ok": true
+  }
+ ]
+}
