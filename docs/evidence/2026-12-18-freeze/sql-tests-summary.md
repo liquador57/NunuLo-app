@@ -1,0 +1,20 @@
+# SQL tests on the live NunuLo project, 18 Dec 2026
+
+Run as postgres through the database tool. Every case runs inside a sub-transaction that is rolled back.
+Test citizen: citizen-test@nunulo.test (created 18 Dec 2026). Admin: admin@nunulo.test. Expert: the student's own expert account.
+
+## Functional (supabase/tests/functional_v2.sql): 100 steps, 97 pass, 3 fail
+- S33 and L12: expected value was a stale placeholder (3c6ff016). The app returned the correct value (citizen id/TEST.jpg). Expectation fixed in the repo file.
+- S36 (daily limit): failed as written. Its 12 inserts run in one statement, and the trigger counts at statement start, so the limit is never reached. Not an app fault. The probe below confirms the live limit.
+
+## Limit probe (live)
+Inserting one sighting at a time for one citizen, in a rolled-back block, stops at "Daily sighting limit reached (30 per day)". Live limit is 30.
+
+## Penetration tests
+- pentest.sql: every attack returned its expected outcome. Notes: A10 and A12 returned null (no public data to check); C20 returned 19 (capped below 20).
+- pentest_v2_expert.sql: 17 of 17 as expected.
+- pentest_v2_map.sql: 14 of 16 as expected. M4 and M4b found no pending sighting without a surroundings photo, so they tested nothing. Re-run once such a sighting exists.
+
+## Open
+- M4 and M4b need a pending sighting with no surroundings photo.
+- Re-run the functional test after the expectation fix to save a clean output.
