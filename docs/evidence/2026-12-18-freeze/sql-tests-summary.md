@@ -25,3 +25,6 @@ Inserting one sighting at a time for one citizen, in a rolled-back block, stops 
 ## S36 rewritten and run on its own (18 Dec 2026)
 S36 now calls pg_temp.limit_probe(), which inserts one sighting per statement. Live result: "ERROR Daily sighting limit reached (30 per day)". Step passes.
 Combined with the earlier full run (99 of 100, S36 the only failure): 100 of 100 steps are now accounted for. The full file has not been re-run as one piece since the S36 change.
+
+## Clean run of functional_v2.sql (18 Dec 2026, final)
+All 100 steps pass in one run on the live project, with S36 rewritten. Output: 100 rows, ok = true for every row. Test citizen account: citizen-test@nunulo.test.
