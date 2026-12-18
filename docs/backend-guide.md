@@ -109,7 +109,7 @@ not security.
 | Trigger | Table / when | What it does | Defined in |
 |---|---|---|---|
 | `on_auth_user_created` → `handle_new_user` | `auth.users`, after insert | Creates the profile row | base schema |
-| `sightings_before_insert` → `before_sighting_insert` | `sightings`, before insert | (1) Max **10 sightings per user per 24 h**. (2) Photo path must start with the user's own id. (3) Ignores the phone's `api_confidence`; keeps `api_species` only if Plant.id really suggested it to this user in the last day, and copies the confidence from that server record (else species is set to null). (4) Forces `status = 'pending'` and the timestamps | `iteration3_security_hardening.sql` ~L30–59 |
+| `sightings_before_insert` → `before_sighting_insert` | `sightings`, before insert | (1) Max **30 sightings per user per 24 h**. (2) Photo path must start with the user's own id. (3) Ignores the phone's `api_confidence`; keeps `api_species` only if Plant.id really suggested it to this user in the last day, and copies the confidence from that server record (else species is set to null). (4) Forces `status = 'pending'` and the timestamps | `iteration3_security_hardening.sql` ~L30–59 |
 | `sightings_after_insert` → `after_sighting_insert` | `sightings`, after insert | `add_points(+10, 'SIGHTING_SUBMITTED')` | base schema |
 | `notify_experts_new_sighting` | `sightings`, after insert | Inserts a "New sighting waiting for review" notification for every expert/admin except the submitter | `iteration4_push.sql` ~L36–52 |
 | `name_variants_before_insert`, `community_claims_before_insert` → `before_community_insert` | before insert | Forces a name's `status` to `pending` / a claim's `label` to `unverified`, and `created_at = now()` | `iteration3_security_hardening.sql` ~L5–22 |
@@ -166,7 +166,7 @@ called through the API at all (`iteration5_advisor_fixes.sql`).
 | **PKCE auth flow** | A password-reset deep link (`nunulo://`) is useless to another app that intercepts it, because it lacks the verifier stored on this phone | Reset must be finished on the same device |
 | **Private photo bucket + 30-minute signed URLs** | Photos can show people or homes; only the owner and experts can view them | URLs expire, so the app re-requests them |
 | **Own-folder rule** for photos (policy + trigger + `resubmit_sighting`) | Stops a sighting pointing at someone else's photo | none worth noting |
-| **Rate limits** (10 sightings/day, 20 identifies/day) | Limits spam and Plant.id cost | A very active genuine user may hit them |
+| **Rate limits** (30 sightings/day, 20 identifies/day) | Limits spam and Plant.id cost | A very active genuine user may hit them |
 | **Consent for source person** | The person who shared traditional knowledge is named publicly only if they agreed | Some names show without attribution |
 | **Text length limits** (`iteration3_security_hardening.sql` ~L129–138) | A 5,000-character display name was accepted before | none |
 | **No TRUNCATE for API roles** (~L141) | TRUNCATE ignores RLS | none |
@@ -270,8 +270,8 @@ suggestions to the app and stores none, so nothing downstream can use them.
    function stored for this user in the last day. If found, it uses that real probability; if not, species
    and confidence become null (pentest C22).
 
-7. **What if a user submits an 11th sighting in one day?**
-   The trigger raises "Daily sighting limit reached (10 per day)" and the insert is cancelled, so no +10 points
+7. **What if a user submits a 31st sighting in one day?**
+   The trigger raises "Daily sighting limit reached (30 per day)" and the insert is cancelled, so no +10 points
    either (the points trigger runs only after a successful insert).
 
 8. **Why `security definer` functions instead of plain RLS?**

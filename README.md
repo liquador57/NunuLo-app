@@ -4,6 +4,8 @@ A cited, offline field guide to Sabah's medicinal plants, with community sightin
 experts and a map of where each herb really grows (published herbarium records and expert-confirmed wild sightings).
 Final Year Project, Universiti Malaysia Sabah.
 
+**Current version: 2.1.0** ([download the APK](https://github.com/liquador57/NunuLo-app/releases/latest)).
+
 ## Stack
 - Kotlin, Jetpack Compose, MVVM (Android Studio, AGP 9.1, Gradle 9.3)
 - Room (SQLite): offline copy of the verified library
@@ -51,7 +53,7 @@ app/src/main/java/my/ums/nunulo/
   ui/                      Compose screens + ViewModels, one folder per feature
   work/, push/             background upload (WorkManager), push notifications (FCM)
 supabase/functions/        Edge Function source (deployed copies)
-supabase/migrations/       SQL applied in Iterations 3-6 (change history)
+supabase/migrations/       SQL applied since Iteration 3 (change history)
 supabase/schema.sql        full database snapshot; run it alone to rebuild the backend
 ```
 How the code fits together, design trade-offs and "what if" answers: `docs/CODE-GUIDE.md`.
@@ -72,7 +74,7 @@ The interface and Nielsen's heuristics: `docs/ux-heuristics.md`.
 - Version 2.0.0: `expert_profiles` (credentials and approval), `reference_localities` (published records), and the
   functions `submit_expert_application`, `decide_expert_application`, `admin_enter_expert`, `sign_off_plant`,
   `sighting_review_context`, `public_reference_localities`, `public_plant_reviews`, `my_sighting_reviews`
-- Points rules live in the database: +10 when a sighting is submitted (max 10 per day), +50 when an expert confirms it
+- Points rules live in the database: +10 when a sighting is submitted (max 30 sightings per day), +50 when an expert confirms it
   as growing wild, 0 when it is confirmed as cultivated, −10 when it is rejected.
 
 The library has 24 cited plants (none marked sample). No entry has been signed off by a real expert yet; each
@@ -95,7 +97,7 @@ reads "Cited · awaiting expert review" until one does. Each has `ailment_tags` 
    traditional, scientific or Malay), crops centred on the plant, and short, calm interaction animations.
 
 ## Tests
-- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (146 tests: matching, filters, sync, validation, the gate, capture,
+- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (198 tests: matching, filters, sync, validation, the gate, capture,
   log steps, review flags, roles and tabs).
 - Server unit tests: `node --test supabase/functions/identify/gate.test.ts supabase/functions/import-gbif/gbif.test.ts`.
 - Security tests: run `supabase/tests/pentest.sql`, `pentest_v2_expert.sql` and `pentest_v2_map.sql` in the Supabase SQL editor.
