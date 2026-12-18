@@ -39,6 +39,25 @@ begin
   end loop;
 end $$;
 
+-- Inserts sightings one statement at a time, because the daily-limit trigger only sees rows from earlier statements.
+-- Returns the error text when the limit stops it, or 'no error' if all 31 inserts succeed (the limit is broken).
+create or replace function pg_temp.limit_probe(p_uid text) returns text
+language plpgsql as $$
+declare k int; msg text := 'no error';
+begin
+  begin
+    perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+    perform set_config('role', 'authenticated', true);
+    for k in 1 .. 31 loop
+      insert into public.sightings(user_id, image_path) values (p_uid::uuid, p_uid || '/T' || k);
+    end loop;
+    raise exception '__undo__';
+  exception when others then
+    if sqlerrm <> '__undo__' then msg := 'ERROR ' || sqlerrm; end if;
+  end;
+  return msg;
+end $$;
+
 select * from pg_temp.run_steps(array[
  ['S00 remember starting points','citizen','ok',$q$select 'ok'||left(set_config('t.b',(select reputation_points from public.my_progress())::text,true),0)$q$],
  ['S01 send a camera sighting','citizen','pending/5.912345',$q$with i as (insert into public.sightings(user_id,plant_id,image_path,location_name,latitude,longitude,context_image_path,photo_source,location_source,blur_location,habitat) values(auth.uid(),3,auth.uid()||'/TEST.jpg','TEST place',5.912345,116.123456,auth.uid()||'/TESTc.jpg','camera','gps_at_capture',true,'forest') returning *) select status||'/'||latitude||{keep s} from i$q$],
@@ -76,7 +95,7 @@ select * from pg_temp.run_steps(array[
  ['S33 withdraw own pending','citizen','9113c169-4df5-4b4b-8d14-7590886e4fb8/TEST.jpg',$q$select public.withdraw_sighting({x})$q$],
  ['S34 gone, points back to 60','citizen','0/60',$q$select (select count(*) from public.sightings where id={x})||'/'||((select reputation_points from public.my_progress())-current_setting('t.b')::int)::text$q$],
  ['S35 photo in another folder','citizen','ERROR Photo must be uploaded',$q$insert into public.sightings(user_id,image_path) values(auth.uid(),'evil/x.jpg') returning id::text$q$],
- ['S36 11th sighting in a day','citizen','ERROR Daily sighting limit',$q$with r as (insert into public.sightings(user_id,image_path) select auth.uid(),auth.uid()||'/T'||g from generate_series(1,12) g returning 1) select count(*)::text from r$q$],
+ ['S36 31st sighting in a day is refused','citizen','ERROR Daily sighting limit',$q$select pg_temp.limit_probe(auth.uid()::text)$q$],
  ['O01 an expert sends their own','expert','pending',$q$with i as (insert into public.sightings(user_id,plant_id,image_path,location_name) values(auth.uid(),3,auth.uid()||'/TEST.jpg','TEST own') returning *) select status||{keep x} from i$q$],
  ['O02 the queue query leaves it out','expert','0',$q$select count(*)::text from public.sightings where status='pending' and user_id<>auth.uid() and id={x}$q$],
  ['O03 the admin sees it','admin','1',$q$select count(*)::text from public.sightings where status='pending' and user_id<>auth.uid() and id={x}$q$],
