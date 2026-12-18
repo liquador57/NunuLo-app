@@ -16,8 +16,8 @@ Inserting one sighting at a time for one citizen, in a rolled-back block, stops 
 - pentest_v2_map.sql: 14 of 16 as expected. M4 and M4b found no pending sighting without a surroundings photo, so they tested nothing. Re-run once such a sighting exists.
 
 ## Open
-- M4 and M4b need a pending sighting with no surroundings photo.
-- Re-run the functional test after the expectation fix to save a clean output.
+- M4 and M4b: closed, see the last section.
+- Functional re-run: done, see the last sections.
 
 ## Re-run of functional_v2.sql after the expectation fix (18 Dec 2026, same session)
 99 of 100 steps pass. The only failure is S36 (daily limit), which cannot test the limit as written; see above. S33 and L12 now pass.
@@ -28,3 +28,9 @@ Combined with the earlier full run (99 of 100, S36 the only failure): 100 of 100
 
 ## Clean run of functional_v2.sql (18 Dec 2026, final)
 All 100 steps pass in one run on the live project, with S36 rewritten. Output: 100 rows, ok = true for every row. Test citizen account: citizen-test@nunulo.test.
+
+## M4 and M4b (18 Dec 2026)
+Both cases now create their own data: a setup step removes the surroundings photo from one pending sighting, inside the rolled-back block.
+- M4: BLOCKED, "This sighting cannot be confirmed as wild: it has no captured location or no surroundings photo". As expected.
+- M4b: CHANGED 1 (species-only confirmation allowed). As expected.
+With the earlier 14 cases, all 16 cases of pentest_v2_map.sql have matched expectations (M4 and M4b run on their own). Live data checked afterwards: unchanged.
