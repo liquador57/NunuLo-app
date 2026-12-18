@@ -13,7 +13,7 @@ Freeze commit: 639098d "Raise daily sighting limit from 10 to 30"
 | Edge function unit tests (gate, GBIF) | 16 run, 16 pass | docs/evidence/2026-12-18-freeze/edge-unit-tests-node.log |
 | SQL security tests (pentest*.sql) | Done: all cases as expected; M4/M4b untested (no pending sighting without surroundings photo) | docs/evidence/2026-12-18-freeze/sql-tests-summary.md |
 | SQL functional test (functional_v2.sql, 100 steps) | Done: clean run 100 of 100 (S36 rewritten) | sql-tests-summary.md |
-| Supabase pausing before 5 Jan | Open: no keep-alive set up (student's decision). Project ACTIVE_HEALTHY on 18 Dec | - |
+| Supabase pausing before 5 Jan | Done: GitHub Actions keep-alive every 3 days (commit 0265ae5), test run succeeded. Check the Actions tab before 5 Jan | .github/workflows/supabase-keepalive.yml |
 
 Open decisions, from the student:
 1. Create a test citizen account on the NunuLo project so the SQL tests can run (creating accounts needs approval).
