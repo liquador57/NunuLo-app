@@ -5,6 +5,7 @@ name: Supabase keep-alive
 on:
   schedule:
     - cron: "0 3 */3 * *"
+    - cron: "38 11 18 12 *"  # temporary proof run, remove afterwards
   workflow_dispatch:
 
 jobs:
