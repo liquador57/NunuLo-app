@@ -372,8 +372,8 @@ as $function$
 declare v_prob numeric;
 begin
   if (select count(*) from public.sightings
-      where user_id = new.user_id and created_at > now() - interval '1 day') >= 10 then
-    raise exception 'Daily sighting limit reached (10 per day)';
+      where user_id = new.user_id and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'Daily sighting limit reached (30 per day)';
   end if;
   if new.image_path is null or split_part(new.image_path, '/', 1) <> new.user_id::text then
     raise exception 'Photo must be uploaded to your own folder';
@@ -1416,8 +1416,8 @@ create or replace function public.before_sighting_insert()
 declare v_prob numeric;
 begin
   if (select count(*) from public.sightings
-      where user_id = new.user_id and created_at > now() - interval '1 day') >= 10 then
-    raise exception 'Daily sighting limit reached (10 per day)';
+      where user_id = new.user_id and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'Daily sighting limit reached (30 per day)';
   end if;
   if new.image_path is null or split_part(new.image_path, '/', 1) <> new.user_id::text then
     raise exception 'Photo must be uploaded to your own folder';
