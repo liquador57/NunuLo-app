@@ -18,3 +18,6 @@ Inserting one sighting at a time for one citizen, in a rolled-back block, stops 
 ## Open
 - M4 and M4b need a pending sighting with no surroundings photo.
 - Re-run the functional test after the expectation fix to save a clean output.
+
+## Re-run of functional_v2.sql after the expectation fix (18 Dec 2026, same session)
+99 of 100 steps pass. The only failure is S36 (daily limit), which cannot test the limit as written; see above. S33 and L12 now pass.
