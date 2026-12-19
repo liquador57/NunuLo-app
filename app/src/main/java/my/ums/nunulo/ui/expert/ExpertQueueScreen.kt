@@ -121,6 +121,7 @@ fun ExpertQueueScreen(
                             flagText(vm.flagCount(s)), s.apiConfidence?.let { "AI ${it.toInt()}%" }, s.locationName,
                             s.createdAt.take(10),
                         ).joinToString(" · "),
+                        imageUrl = vm.photoUrls[s.id],
                         onClick = if (canReview) ({ onOpenSighting(s.id) }) else null,
                     )
                 }

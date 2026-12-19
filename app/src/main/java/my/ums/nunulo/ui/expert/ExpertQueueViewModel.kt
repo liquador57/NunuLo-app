@@ -13,6 +13,7 @@ import my.ums.nunulo.data.remote.OwnWaiting
 import my.ums.nunulo.data.remote.SightingRow
 import my.ums.nunulo.data.repository.LibraryRepository
 import my.ums.nunulo.data.repository.ReviewRepository
+import my.ums.nunulo.data.repository.SightingRepository
 import my.ums.nunulo.ui.admin.dbMessage
 
 // ViewModel for the expert "Review queue" screen (ExpertQueueScreen.kt). It loads the three kinds of community
@@ -29,6 +30,7 @@ enum class QueueTab(val label: String) { SIGHTINGS("Sightings"), NAMES("Local na
 class ExpertQueueViewModel(
     private val reviews: ReviewRepository,
     private val library: LibraryRepository,
+    private val sightingPhotos: SightingRepository,
 ) : ViewModel() {
     var tab by mutableStateOf(QueueTab.SIGHTINGS)
     var sightings by mutableStateOf<List<SightingRow>>(emptyList())
@@ -43,6 +45,9 @@ class ExpertQueueViewModel(
         private set
     /** Plant id → how many published records it has, for the flag count on each sighting card. */
     var recordCounts by mutableStateOf<Map<Long, Int>>(emptyMap())
+        private set
+    /** Sighting id → short-lived link to its main photo, so each queue row can show the user's picture. */
+    var photoUrls by mutableStateOf<Map<Long, String>>(emptyMap())
         private set
     /** The expert's own submissions, which are left out of the three lists above. */
     var own by mutableStateOf(OwnWaiting())
@@ -73,12 +78,22 @@ class ExpertQueueViewModel(
         val sightingsResult = reviews.pendingSightings()
         val namesResult = reviews.pendingNames()
         val claimsResult = reviews.unlabelledClaims()
-        sightingsResult.onSuccess { sightings = it; loadedTabs = loadedTabs + QueueTab.SIGHTINGS }
+        sightingsResult.onSuccess {
+            sightings = it
+            loadedTabs = loadedTabs + QueueTab.SIGHTINGS
+            loadPhotoLinks(it)
+        }
         namesResult.onSuccess { names = it; loadedTabs = loadedTabs + QueueTab.NAMES }
         claimsResult.onSuccess { claims = it; loadedTabs = loadedTabs + QueueTab.CLAIMS }
         reviews.ownWaiting().onSuccess { own = it }
         val anyFailed = sightingsResult.isFailure || namesResult.isFailure || claimsResult.isFailure
         error = if (anyFailed) "Could not load the queue. Check your internet connection." else null
+    }
+
+    /** Fetches a signed link for each sighting's photo (the bucket is private). Links are cached by the repository. */
+    private suspend fun loadPhotoLinks(list: List<SightingRow>) {
+        val links = list.mapNotNull { s -> sightingPhotos.photoUrl(s.imagePath)?.let { s.id to it } }.toMap()
+        photoUrls = links
     }
 
     /** Sends one decision, then reloads. A failure is shown after the reload, which would otherwise clear it. */

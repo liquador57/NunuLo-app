@@ -432,7 +432,7 @@ private fun NunuLoGraph(nav: NavHostController, container: AppContainer, appVm: 
         }
         composable(Routes.EXPERT) {
             val vm: ExpertQueueViewModel = viewModel {
-                ExpertQueueViewModel(container.reviewRepository, container.libraryRepository)
+                ExpertQueueViewModel(container.reviewRepository, container.libraryRepository, container.sightingRepository)
             }
             ExpertQueueScreen(
                 vm, canReview = session.profile?.role == "expert", onBack = { nav.popBackStack() },
