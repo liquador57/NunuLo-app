@@ -81,7 +81,7 @@ class ExpertQueueViewModel(
         sightingsResult.onSuccess {
             sightings = it
             loadedTabs = loadedTabs + QueueTab.SIGHTINGS
-            loadPhotoLinks(it)
+            loadPhotoLinks(it) // runs on its own, so slow links never hold back the lists, counts or errors
         }
         namesResult.onSuccess { names = it; loadedTabs = loadedTabs + QueueTab.NAMES }
         claimsResult.onSuccess { claims = it; loadedTabs = loadedTabs + QueueTab.CLAIMS }
@@ -90,10 +90,16 @@ class ExpertQueueViewModel(
         error = if (anyFailed) "Could not load the queue. Check your internet connection." else null
     }
 
-    /** Fetches a signed link for each sighting's photo (the bucket is private). Links are cached by the repository. */
-    private suspend fun loadPhotoLinks(list: List<SightingRow>) {
-        val links = list.mapNotNull { s -> sightingPhotos.photoUrl(s.imagePath)?.let { s.id to it } }.toMap()
-        photoUrls = links
+    /**
+     * Fetches a signed link for each sighting's photo (the bucket is private). The links are fetched side by side
+     * and each photo appears as soon as its own link arrives. The repository caches the links.
+     */
+    private fun loadPhotoLinks(list: List<SightingRow>) {
+        list.forEach { s ->
+            viewModelScope.launch {
+                sightingPhotos.photoUrl(s.imagePath)?.let { photoUrls = photoUrls + (s.id to it) }
+            }
+        }
     }
 
     /** Sends one decision, then reloads. A failure is shown after the reload, which would otherwise clear it. */
