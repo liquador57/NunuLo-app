@@ -1,0 +1,5 @@
+Live project zxqdmlgxrdqzgdhcjcsx, read on 18 Dec 2026 (Supabase list_edge_functions, list_migrations)
+Edge functions (5, all ACTIVE): identify v8, import-gbif v3, delete-account v4, plant-id-usage v3, send-push v3
+Migrations applied: 20261217122424 iteration9_reported_location
+                    20261217122706 iteration9b_reported_map_layer
+                    20261217140457 iteration10_daily_limit_30
