@@ -17,7 +17,7 @@ Freeze commit: 639098d "Raise daily sighting limit from 10 to 30"
 
 Settled: test citizen account created (delete before the viva); keep-alive runs through GitHub Actions.
 
-Still open: see a scheduled keep-alive run succeed (first due 19 Dec 2026).
+Closed: first scheduled keep-alive run succeeded on 19 Dec 2026 (run 50466996774).
 
 ## Expert session (checked 2026-12-18)
 
@@ -25,3 +25,20 @@ Still open: see a scheduled keep-alive run succeed (first due 19 Dec 2026).
 - Invitation to Dr Mandy resent from UMS Outlook on 18 Dec (poster attached, no consent form).
 - Follow-up with consent form drafted: FYP/Consent/Expert-follow-up-email.md. Not sent.
 - Still open: send follow-up, book the session, signed consent, reviews, library sign-off, expert UAT, turnaround.
+- Update 18 Dec, evening: Dr Mandy agreed to meet online (Sun 20 Dec, time not yet chosen). Email with consent form and graphic guide sent by the student; awaiting reply. Her expert account (mandym@nunulo.app) is created and approved; sign-in not yet tested.
+
+## Evidence collection (18 Dec, session "FYP2 Audit 3")
+
+| Item | Status | Where |
+|---|---|---|
+| APK size and cold start | Done (emulator only) | docs/evidence/2026-12-18-perf/ |
+| Screenshots 2.1.0 | Guest only (home, library, profile, scan, map, me, sign-in). Citizen, expert, admin and consent screens not taken | FYP/screenshots-v2.1.0/guest/ |
+| Plant.id pilot | Photo pack and blank sheet ready; needs species labels and runs | FYP/Pilot/ |
+| Non-plant gate tests | Blank sheet ready; needs 10 photos and runs | FYP/Pilot/ |
+| UAT and SUS | Pack updated to 2.1.0 (old copy in UAT/old/); no sessions held, no consent signed | FYP/UAT/ |
+
+Update, 18 Dec 21:25: Plant.id pilot run on the emulator (20 photos, citizen test account). 12 named, 7 'AI is not sure', 1 could not identify; all 20 passed the plant check. Only P08 has a verified label (UMS name sign: Artocarpus odoratissimus; Plant.id gave A. altilis, not in top five). 19 labels still to verify. Timings not recorded. Results: FYP/Pilot/pilot-results-filled.csv and Pilot/raw/.
+
+Update, 18 Dec 21:32: non-plant gate tests run on the emulator (test citizen 3): 10 of 10 rejected as not a plant, no species shown, is_plant 0.0001 to 0.048. Results: FYP/Pilot/gate-results.csv.
+
+Update, 18 Dec late: Sunday session plan rewritten (FYP/Consent/Sunday-session-checklist.md) with blank naming sheet FYP/Pilot/expert-names.csv. Open: whether Dr Mandy takes part in UAT.
