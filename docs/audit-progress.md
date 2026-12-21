@@ -42,3 +42,7 @@ Update, 18 Dec 21:25: Plant.id pilot run on the emulator (20 photos, citizen tes
 Update, 18 Dec 21:32: non-plant gate tests run on the emulator (test citizen 3): 10 of 10 rejected as not a plant, no species shown, is_plant 0.0001 to 0.048. Results: FYP/Pilot/gate-results.csv.
 
 Update, 18 Dec late: Sunday session plan rewritten (FYP/Consent/Sunday-session-checklist.md) with blank naming sheet FYP/Pilot/expert-names.csv. Open: whether Dr Mandy takes part in UAT.
+
+## 2026-12-22 release 2.1.1
+
+Fixes photos lost on a nearly full phone. Android unit tests: 203 run, 0 failures (the freeze had 198). Evidence: docs/evidence/2026-12-22-v2.1.1/. The 18 Dec freeze above stays as the record of that date.

@@ -1,0 +1,26 @@
+my.ums.nunulo.AnalyticsFormatTest: tests=6 failures=0 errors=0 skipped=0
+my.ums.nunulo.CaptureRulesTest: tests=6 failures=0 errors=0 skipped=0
+my.ums.nunulo.DraftPhotosTest: tests=5 failures=0 errors=0 skipped=0
+my.ums.nunulo.ExpertRulesTest: tests=8 failures=0 errors=0 skipped=0
+my.ums.nunulo.IdentifyFailureMessageTest: tests=3 failures=0 errors=0 skipped=0
+my.ums.nunulo.IdentifyGateTest: tests=7 failures=0 errors=0 skipped=0
+my.ums.nunulo.IdentifyStateTest: tests=4 failures=0 errors=0 skipped=0
+my.ums.nunulo.LibraryFilterTest: tests=6 failures=0 errors=0 skipped=0
+my.ums.nunulo.LibraryRulesTest: tests=7 failures=0 errors=0 skipped=0
+my.ums.nunulo.LogSightingRulesTest: tests=18 failures=0 errors=0 skipped=0
+my.ums.nunulo.ModuleCheckFixesTest: tests=42 failures=0 errors=0 skipped=0
+my.ums.nunulo.MotionTest: tests=4 failures=0 errors=0 skipped=0
+my.ums.nunulo.MustFixesTest: tests=8 failures=0 errors=0 skipped=0
+my.ums.nunulo.NavRulesTest: tests=6 failures=0 errors=0 skipped=0
+my.ums.nunulo.OfflineSessionTest: tests=2 failures=0 errors=0 skipped=0
+my.ums.nunulo.PhotoFocusTest: tests=3 failures=0 errors=0 skipped=0
+my.ums.nunulo.PlantFormRulesTest: tests=8 failures=0 errors=0 skipped=0
+my.ums.nunulo.PlantNamesTest: tests=6 failures=0 errors=0 skipped=0
+my.ums.nunulo.ProfileRulesTest: tests=8 failures=0 errors=0 skipped=0
+my.ums.nunulo.ReviewFixesTest: tests=6 failures=0 errors=0 skipped=0
+my.ums.nunulo.ReviewRulesTest: tests=17 failures=0 errors=0 skipped=0
+my.ums.nunulo.ShortCreditTest: tests=2 failures=0 errors=0 skipped=0
+my.ums.nunulo.SignInRulesTest: tests=6 failures=0 errors=0 skipped=0
+my.ums.nunulo.UiRulesTest: tests=9 failures=0 errors=0 skipped=0
+my.ums.nunulo.WorkspaceMergeTest: tests=6 failures=0 errors=0 skipped=0
+TOTAL tests=203

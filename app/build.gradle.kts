@@ -35,8 +35,8 @@ android {
         applicationId = "my.ums.nunulo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "2.1.0"
+        versionCode = 11
+        versionName = "2.1.1"
 
         buildConfigField("String", "SUPABASE_URL", localProp("SUPABASE_URL"))
         buildConfigField("String", "SUPABASE_KEY", localProp("SUPABASE_KEY"))

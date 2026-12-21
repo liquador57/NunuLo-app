@@ -4,7 +4,7 @@ A cited, offline field guide to Sabah's medicinal plants, with community sightin
 experts and a map of where each herb really grows (published herbarium records and expert-confirmed wild sightings).
 Final Year Project, Universiti Malaysia Sabah.
 
-**Current version: 2.1.0** ([download the APK](https://github.com/liquador57/NunuLo-app/releases/latest)).
+**Current version: 2.1.1** ([download the APK](https://github.com/liquador57/NunuLo-app/releases/latest)).
 
 ## Stack
 - Kotlin, Jetpack Compose, MVVM (Android Studio, AGP 9.1, Gradle 9.3)
