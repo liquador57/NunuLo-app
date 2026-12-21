@@ -67,7 +67,7 @@ import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
 import my.ums.nunulo.ui.components.StepIndicator
-import my.ums.nunulo.ui.components.copyToCache
+import my.ums.nunulo.ui.components.copyToDrafts
 import my.ums.nunulo.ui.components.rememberCamera
 import my.ums.nunulo.ui.theme.MIN_TOUCH
 import my.ums.nunulo.ui.theme.NunuColors
@@ -163,7 +163,7 @@ private fun PhotosStep(vm: LogSightingViewModel, onView: (Int) -> Unit) {
     var cameraError by remember { mutableStateOf<String?>(null) }
     val camera = rememberCamera(onPhoto = vm::setContextPhoto, onError = { cameraError = it })
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) copyToCache(context, uri)?.let(vm::setContextPhoto)
+        if (uri != null) copyToDrafts(context, uri)?.let(vm::setContextPhoto)
     }
     // The surroundings photo comes from the same place as the plant photo: camera with camera, gallery with gallery.
     val fromCamera = vm.draft.photoSource == PhotoSource.CAMERA

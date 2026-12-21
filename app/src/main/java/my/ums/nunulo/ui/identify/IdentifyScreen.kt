@@ -85,7 +85,7 @@ import my.ums.nunulo.ui.components.PrimaryButton
 import my.ums.nunulo.ui.components.ScreenHeader
 import my.ums.nunulo.ui.components.SecondaryButton
 import my.ums.nunulo.ui.components.SectionCard
-import my.ums.nunulo.ui.components.copyToCache
+import my.ums.nunulo.ui.components.copyToDrafts
 import my.ums.nunulo.ui.components.rememberCamera
 import my.ums.nunulo.ui.theme.NunuColors
 import java.io.File
@@ -119,7 +119,7 @@ fun IdentifyScreen(
     val remaining by vm.remaining.collectAsStateWithLifecycle()
     val openCamera = rememberCamera(onPhoto = { vm.onPhotoReady(it, PhotoSource.CAMERA) }, onError = { cameraError = it })
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) copyToCache(context, uri)?.let { vm.onPhotoReady(it, PhotoSource.GALLERY) }
+        if (uri != null) copyToDrafts(context, uri)?.let { vm.onPhotoReady(it, PhotoSource.GALLERY) }
     }
     // Location is optional for identifying: whatever the user answers, we continue to the camera.
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {

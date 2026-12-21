@@ -5,10 +5,12 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import my.ums.nunulo.data.repository.deleteOldDraftPhotos
 import my.ums.nunulo.push.PushRegistrar
 import my.ums.nunulo.work.SightingUploadWorker
 import okhttp3.OkHttpClient
 import org.osmdroid.config.Configuration
+import kotlin.concurrent.thread
 
 // The Application class: created once when the app process starts, before any screen.
 // It builds the AppContainer and does one-time setup (push channel, map user agent, image loader, upload queue).
@@ -29,6 +31,8 @@ class NunuLoApp : Application(), SingletonImageLoader.Factory {
         Configuration.getInstance().userAgentValue = BuildConfig.APPLICATION_ID
         // Resume any sightings that were queued while offline.
         SightingUploadWorker.enqueue(this)
+        // Disk work, so it stays off the main thread and does not slow the start.
+        thread { deleteOldDraftPhotos(filesDir) }
     }
 
     /** Plant photos come from Wikimedia Commons, which asks every app to identify itself. */

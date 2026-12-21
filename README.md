@@ -97,7 +97,7 @@ reads "Cited · awaiting expert review" until one does. Each has `ailment_tags` 
    traditional, scientific or Malay), crops centred on the plant, and short, calm interaction animations.
 
 ## Tests
-- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (198 tests: matching, filters, sync, validation, the gate, capture,
+- Unit tests: `./gradlew.bat :app:testDebugUnitTest` (203 tests: matching, filters, sync, validation, the gate, capture,
   log steps, review flags, roles and tabs).
 - Server unit tests: `node --test supabase/functions/identify/gate.test.ts supabase/functions/import-gbif/gbif.test.ts`.
 - Security tests: run `supabase/tests/pentest.sql`, `pentest_v2_expert.sql` and `pentest_v2_map.sql` in the Supabase SQL editor.

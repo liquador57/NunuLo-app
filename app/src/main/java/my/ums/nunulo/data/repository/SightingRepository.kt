@@ -131,7 +131,7 @@ class SightingRepository(
         consentGiven: Boolean,
         claimText: String?,
     ) {
-        // Keep the photo in app storage (the cache can be cleared before upload).
+        // Keep the photo apart from the drafts, which are deleted after a day (see DraftPhotos.kt).
         // Copying photos is disk work, so it runs on the IO threads rather than the caller's (often the UI) thread.
         val (kept, keptContext) = withContext(Dispatchers.IO) {
             val dir = File(context.filesDir, "pending").apply { mkdirs() }
